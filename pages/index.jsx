@@ -2467,10 +2467,10 @@ function Settings({ data, setData, userName, setUserName }) {
   return (
     <div className="space-y-4">
       <Card>
-        <SH title="Your name (shown on saves)" />
-        <div className="flex gap-3 items-center">
-          <Inp value={userName} onChange={(e) => setUserName(e.target.value)} placeholder="e.g. Yachie" className="max-w-xs" />
-          <span className="text-xs text-gray-400">Appears in the sync banner.</span>
+        <SH title="Your account" />
+        <div className="flex gap-3 items-center flex-wrap text-sm text-gray-700">
+          <span>Signed in as <b>{userName || "..."}</b>. This name is shown on saves.</span>
+          <a href="/account" className="text-blue-700 underline">Change password or manage accounts</a>
         </div>
       </Card>
       <Card>
@@ -2526,13 +2526,29 @@ export default function Home() {
   const [fcMonths, setFcMonths] = useState(FCN_DEFAULT);
   const [syncMeta, setSyncMeta] = useState(null);
   const [saveError, setSaveError] = useState(null);
-  const [userName, setUserName] = useState("PI");
+  const [userName, setUserName] = useState("");
+  const [me, setMe] = useState(null);
   const saveRef = useRef(null);
-  const SECRET = process.env.NEXT_PUBLIC_LAB_SECRET || "yachie-lab-2025";
+
+  // Who is signed in. The server also stamps this name on every save.
+  useEffect(function() {
+    fetch("/api/account")
+      .then(function(r) { if (r.status === 401) { window.location.href = "/login"; return null; } return r.json(); })
+      .then(function(j) { if (j && j.user) { setMe(j.user); setUserName(j.user.name); } })
+      .catch(function() {});
+  }, []);
+
+  async function handleSignOut() {
+    try {
+      await fetch("/api/account", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
+    } catch(e) {}
+    window.location.href = "/login";
+  }
 
   const loadFromServer = useCallback(async function() {
     try {
-      const res = await fetch("/api/data?secret=" + SECRET);
+      const res = await fetch("/api/data");
+      if (res.status === 401) { window.location.href = "/login"; return; }
       if (!res.ok) throw new Error("HTTP " + res.status);
       const json = await res.json();
       if (json.data) {
@@ -2552,7 +2568,7 @@ export default function Home() {
       setSyncState("error");
     }
     setLoaded(true);
-  }, [SECRET]);
+  }, []);
 
   useEffect(function() { loadFromServer(); }, [loadFromServer]);
 
@@ -2561,9 +2577,10 @@ export default function Home() {
     try {
       const res = await fetch("/api/data", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-lab-secret": SECRET },
-        body: JSON.stringify({ data: safe(data), savedBy: userName }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: safe(data) }),
       });
+      if (res.status === 401) throw new Error("You are signed out. Open /login in a new tab, sign in, then press Save now here.");
       if (!res.ok) throw new Error("HTTP " + res.status);
       const json = await res.json();
       setSyncMeta(json.meta);
@@ -2573,7 +2590,7 @@ export default function Home() {
       setSyncState("error");
       setSaveError(e.message || "Unknown error");
     }
-  }, [data, userName, SECRET]);
+  }, [data]);
 
   useEffect(function() {
     if (!loaded) return;
@@ -2621,7 +2638,16 @@ export default function Home() {
       <div className="min-h-screen bg-gray-50">
         <div className="text-white" style={{background: HEADER_COLOR}}>
           <div className="px-5 pt-4">
-            <div className="font-medium text-base">{LAB_NAME} — {LAB_SUBTITLE}</div>
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div className="font-medium text-base">{LAB_NAME} — {LAB_SUBTITLE}</div>
+              {me && (
+                <div className="flex items-center gap-3 text-xs" style={{color:"rgba(255,255,255,0.8)"}}>
+                  <span>Signed in as {me.name}</span>
+                  <a href="/account" className="underline hover:text-white">Account</a>
+                  <button onClick={handleSignOut} className="underline hover:text-white">Sign out</button>
+                </div>
+              )}
+            </div>
             <div className="text-blue-300 text-xs mt-1">{ag.length} active grant{ag.length!==1?"s":""} · {D.people.filter((p) => p.active).length} lab members · {f$(total)} total portfolio</div>
           </div>
           <div className="flex gap-0.5 px-4 pt-3 overflow-x-auto">

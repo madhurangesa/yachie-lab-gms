@@ -107,7 +107,8 @@ async function apiSave(data, savedBy) {
   return r.json();
 }
 async function apiLoadGrants() {
-  const r = await fetch("/api/data?secret=" + API_SECRET);
+  // Uses the dashboard sign-in cookie. Returns no grants if not signed in.
+  const r = await fetch("/api/data");
   if (!r.ok) throw new Error("HTTP " + r.status);
   const json = await r.json();
   // Return all grants — filter by active handled in display
@@ -158,10 +159,10 @@ function LoginScreen({ onLogin, autoMgr }) {
   async function fetchMemberNames() {
     setLoadingNames(true);
     try {
-      const res = await fetch("/api/data?secret=" + API_SECRET);
+      // Names only. The full grant data now needs a signed-in dashboard user.
+      const res = await fetch("/api/data?view=names&secret=" + API_SECRET);
       const gmsData = await res.json();
-      const names = (gmsData.data?.people || []).filter((p) => p.active && p.name).map((p) => p.name);
-      setMemberNames(names);
+      setMemberNames(gmsData.names || []);
     } catch {}
     setLoadingNames(false);
   }
