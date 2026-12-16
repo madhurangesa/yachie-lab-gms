@@ -1,23 +1,44 @@
-export default function handler(req, res) {
-  if (req.method !== "POST") {
-    return res.status(405).json({ error: "Method not allowed" });
+/**
+ * Lab GMS — sign in
+ * pages/api/login.js
+ *
+ * GET  -> { needsSetup }  true while no account exists yet
+ * POST -> { username, password }  sets the session cookie
+ */
+import {
+  loadUsers, saveUsers, cleanUsername, checkPassword, makeSession, sessionCookie,
+  isLocked, noteFailure, clearFailures, publicUser,
+} from "../../lib/auth";
+
+export default async function handler(req, res) {
+  try {
+    if (req.method === "GET") {
+      const users = await loadUsers();
+      const needsSetup = !Object.values(users).some((u) => u && u.hash);
+      return res.status(200).json({ needsSetup });
+    }
+    if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+
+    const body = req.body || {};
+    const username = cleanUsername(body.username);
+    const users = await loadUsers();
+    const rec = username ? users[username] : null;
+
+    if (rec && isLocked(rec)) {
+      return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." });
+    }
+    if (!rec || !checkPassword(body.password, rec)) {
+      if (rec) { noteFailure(rec); await saveUsers(users); }
+      return res.status(401).json({ error: "Incorrect username or password." });
+    }
+
+    clearFailures(rec);
+    rec.lastLogin = new Date().toISOString();
+    await saveUsers(users);
+    res.setHeader("Set-Cookie", sessionCookie(makeSession(username, rec)));
+    return res.status(200).json({ ok: true, user: publicUser(username, rec) });
+  } catch (e) {
+    console.error("login error:", e.message);
+    return res.status(500).json({ error: "Sign in failed", detail: e.message });
   }
-
-  const { password } = req.body;
-  const correct = process.env.LAB_PASSWORD;
-
-  if (!correct) {
-    return res.status(500).json({ error: "LAB_PASSWORD not set in environment variables" });
-  }
-
-  if (password !== correct) {
-    return res.status(401).json({ error: "Incorrect password" });
-  }
-
-  // Set auth cookie — httpOnly so JS can't read it, secure in production
-  res.setHeader("Set-Cookie", [
-    `lab-auth=${correct}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`,
-  ]);
-
-  return res.status(200).json({ ok: true });
 }
