@@ -14,6 +14,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Head from "next/head";
+import WorkdayImport from "../components/WorkdayImport";
 import {
   AreaChart, Area, LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -129,10 +130,10 @@ const ES = {
   intlMScYr12: 1833, intlMScYr2plus: 1833,
   tuitionEscalation: 0.03,
 };
-const BLANK = { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [] };
+const BLANK = { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [] };
 
 function safe(d) {
-  if (!d || typeof d !== "object") return { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [] };
+  if (!d || typeof d !== "object") return { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [] };
   return {
     settings:    (d.settings && typeof d.settings === "object") ? d.settings : { ...ES },
     grants:      Array.isArray(d.grants)      ? d.grants      : [],
@@ -141,6 +142,9 @@ function safe(d) {
     research:    Array.isArray(d.research)    ? d.research    : [],
     fellowships: Array.isArray(d.fellowships) ? d.fellowships : [],
     actuals:     Array.isArray(d.actuals)     ? d.actuals     : [],
+    // Workday import: saved category tags and the import history
+    wdMap:       (d.wdMap && typeof d.wdMap === "object" && !Array.isArray(d.wdMap)) ? d.wdMap : {},
+    wdImports:   Array.isArray(d.wdImports)   ? d.wdImports   : [],
   };
 }
 
@@ -2613,7 +2617,31 @@ export default function Home() {
   const D = safe(data);
   const ag = D.grants.filter((g) => g && g.active);
   const total = ag.reduce((s, g) => s + (+g.totalAward || 0), 0);
-  const TABS = [["dashboard","Dashboard"],["grants","Grants"],["people","People"],["research","Research"],["students","Lab Members"],["settings","Settings"]];
+  const TABS = [["dashboard","Dashboard"],["grants","Grants"],["people","People"],["research","Research"],["students","Lab Members"],["workday","Workday import"],["settings","Settings"]];
+
+  // What the system holds for one grant in one month, for the Workday comparison.
+  // Runs the same forecast the dashboard uses, far enough out to cover today.
+  function systemMonth(grantId, ym) {
+    const gi = ag.findIndex((g) => g.id === grantId);
+    if (gi < 0) return null;
+    const [fy, fm] = FC0.split("-").map(Number);
+    const [y, m] = ym.split("-").map(Number);
+    const mi = (y - fy) * 12 + (m - fm);
+    if (mi < 0) return null;
+    const rows = forecast(data, Math.max(mi + 1, 1));
+    const row = rows[mi];
+    if (!row) return null;
+    return { pers: row["p" + gi] || 0, res: row["r" + gi] || 0, idc: row["idc" + gi] || 0 };
+  }
+  function backupJson() {
+    const blob = new Blob([JSON.stringify(safe(data), null, 2)], { type:"application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "gms-before-workday-import-" + new Date().toISOString().slice(0,19).replace(/[:T]/g,"-") + ".json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <>
@@ -2670,6 +2698,7 @@ export default function Home() {
           {tab==="people"    && <People    data={data} setData={setData} />}
           {tab==="research"  && <Research  data={data} setData={setData} />}
           {tab==="students"  && <Students  data={data} />}
+          {tab==="workday"   && <WorkdayImport data={D} setData={setData} cats={CATS} systemMonth={systemMonth} onBackup={backupJson} makeId={uid} userName={userName} />}
           {tab==="settings"  && <Settings  data={data} setData={setData} userName={userName} setUserName={setUserName} />}
         </div>
       </div>
