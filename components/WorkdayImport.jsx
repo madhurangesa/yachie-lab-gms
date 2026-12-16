@@ -1,0 +1,412 @@
+/**
+ * Lab GMS — Workday import tab
+ * components/WorkdayImport.jsx
+ *
+ * Upload a Workday Excel export. Nothing is written until you press Apply.
+ *  - Expense detail file: tags each Workday spend category to a Research
+ *    category and writes one Research line per grant, month and category.
+ *  - Grants Ledger Summary file: compares Workday with the system, month by month.
+ */
+import React, { useState, useMemo } from "react";
+import { readXlsx } from "../lib/xlsx-lite";
+import {
+  SKIP, detectKind, parseDetail, parseSummary, buildPlan, existingForMonth,
+  rowsForBlocks, suggestCategory, matchGrant,
+} from "../lib/workday";
+
+const money = function (n) {
+  if (n === null || n === undefined || isNaN(n)) return "$0.00";
+  const s = Math.abs(n).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return n < 0 ? "($" + s + ")" : "$" + s;
+};
+const ymLabel = function (ym) {
+  const d = new Date(ym + "-01T00:00:00Z");
+  return d.toLocaleDateString("en-US", { year: "numeric", month: "short", timeZone: "UTC" });
+};
+const th = "text-left text-xs font-medium text-gray-500 uppercase tracking-wide px-2 py-2";
+const td = "px-2 py-2 text-sm text-gray-700 align-top";
+const tdR = td + " text-right tabular-nums whitespace-nowrap";
+
+function Box({ children, tone }) {
+  const tones = {
+    info: "bg-blue-50 border-blue-200 text-blue-800",
+    warn: "bg-amber-50 border-amber-200 text-amber-800",
+    bad: "bg-red-50 border-red-200 text-red-700",
+    good: "bg-green-50 border-green-200 text-green-800",
+  };
+  return <div className={"border rounded-lg p-3 text-xs " + (tones[tone] || tones.info)}>{children}</div>;
+}
+
+export default function WorkdayImport({ data, setData, cats, systemMonth, onBackup, makeId, userName }) {
+  const grants = Array.isArray(data.grants) ? data.grants : [];
+  const research = Array.isArray(data.research) ? data.research : [];
+  const savedMap = (data.wdMap && typeof data.wdMap === "object") ? data.wdMap : {};
+  const log = Array.isArray(data.wdImports) ? data.wdImports : [];
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [detail, setDetail] = useState(null);     // parsed expense detail
+  const [summary, setSummary] = useState(null);   // parsed ledger summary
+  const [draftMap, setDraftMap] = useState({});   // tags chosen on this screen, not saved yet
+  const [picked, setPicked] = useState({});       // block id -> true/false
+  const [done, setDone] = useState(null);
+
+  // Every category the user can tag to: the built-in list plus any custom ones already in use.
+  const allCats = useMemo(function () {
+    const seen = {};
+    const out = [];
+    (cats || []).concat(research.map(function (r) { return r && r.category; })).forEach(function (c) {
+      if (c && !seen[c]) { seen[c] = true; out.push(c); }
+    });
+    return out;
+  }, [cats, research]);
+
+  const map = useMemo(function () { return Object.assign({}, savedMap, draftMap); }, [savedMap, draftMap]);
+  const plan = useMemo(function () {
+    return detail ? buildPlan(detail.lines, grants, map) : null;
+  }, [detail, grants, map]);
+
+  function reset() {
+    setDetail(null); setSummary(null); setError(""); setFileName(""); setDraftMap({}); setPicked({}); setDone(null);
+  }
+
+  async function handleFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    reset();
+    setBusy(true);
+    setFileName(file.name);
+    try {
+      const rows = readXlsx(await file.arrayBuffer());
+      const kind = detectKind(rows);
+      if (kind === "detail") {
+        const parsed = parseDetail(rows);
+        if (parsed.error) { setError(parsed.error); }
+        else {
+          // Pre-fill a suggested tag for any Workday category not tagged before.
+          const first = buildPlan(parsed.lines, grants, savedMap);
+          const draft = {};
+          first.keys.forEach(function (k) {
+            if (!savedMap[k.key]) { const s = suggestCategory(k.key, allCats); if (s) draft[k.key] = s; }
+          });
+          // Tick every month by default, except months that already hold hand-entered lines.
+          const withDraft = buildPlan(parsed.lines, grants, Object.assign({}, savedMap, draft));
+          const pick = {};
+          withDraft.blocks.forEach(function (b) {
+            pick[b.id] = existingForMonth(research, b.grantId, b.ym).manual === 0;
+          });
+          setDraftMap(draft); setPicked(pick); setDetail(parsed);
+        }
+      } else if (kind === "summary") {
+        const parsed = parseSummary(rows);
+        if (parsed.error) setError(parsed.error); else setSummary(parsed);
+      } else {
+        setError("This file is not a Workday expense detail export or a Grants Ledger Summary export.");
+      }
+    } catch (err) {
+      setError("Could not read this Excel file: " + (err && err.message ? err.message : "unknown error"));
+    }
+    setBusy(false);
+  }
+
+  function handleTag(key, value) {
+    setDraftMap(function (prev) { const n = Object.assign({}, prev); n[key] = value; return n; });
+  }
+  function handlePick(id, value) {
+    setPicked(function (prev) { const n = Object.assign({}, prev); n[id] = value; return n; });
+  }
+
+  const untaggedKeys = plan ? plan.keys.filter(function (k) { return !map[k.key]; }) : [];
+  const chosen = plan ? plan.blocks.filter(function (b) { return picked[b.id]; }) : [];
+  const newRows = plan ? rowsForBlocks(chosen, fileName, function () { return "preview"; }) : [];
+  const newTotal = newRows.reduce(function (s, r) { return s + (+r.monthlyBase || 0); }, 0);
+
+  function handleApply() {
+    if (!plan || untaggedKeys.length || !chosen.length) return;
+    const msg = "Write " + newRows.length + " Research line" + (newRows.length === 1 ? "" : "s") + " totalling " + money(newTotal) +
+      " for " + chosen.length + " grant-month" + (chosen.length === 1 ? "" : "s") + "?\n\nA JSON backup downloads first. Earlier Workday imports for the same months are replaced. Lines you entered by hand are not touched.";
+    if (!window.confirm(msg)) return;
+    try { if (onBackup) onBackup(); } catch (e) {}
+    const rows = rowsForBlocks(chosen, fileName, makeId);
+    const months = {};
+    chosen.forEach(function (b) { months[b.grantId + "|" + b.ym] = true; });
+    const entry = {
+      at: new Date().toISOString(), by: userName || "", file: fileName,
+      grantMonths: chosen.length, lines: rows.length, total: Math.round(newTotal * 100) / 100,
+    };
+    const finalMap = Object.assign({}, savedMap, draftMap);
+    setData(function (prev) {
+      const next = Object.assign({}, prev);
+      const kept = (Array.isArray(prev.research) ? prev.research : []).filter(function (r) {
+        return !(r && r.source === "workday" && months[r.grantId + "|" + r.wdMonth]);
+      });
+      next.research = kept.concat(rows);
+      next.wdMap = finalMap;
+      next.wdImports = (Array.isArray(prev.wdImports) ? prev.wdImports : []).concat([entry]).slice(-50);
+      return next;
+    });
+    setDone(entry);
+    setDetail(null); setDraftMap({}); setPicked({});
+  }
+
+  function handleSaveTags() {
+    const finalMap = Object.assign({}, savedMap, draftMap);
+    setData(function (prev) { const next = Object.assign({}, prev); next.wdMap = finalMap; return next; });
+    setDraftMap({});
+  }
+  function handleSavedTag(key, value) {
+    setData(function (prev) {
+      const next = Object.assign({}, prev);
+      const m = Object.assign({}, prev.wdMap || {});
+      if (value) m[key] = value; else delete m[key];
+      next.wdMap = m;
+      return next;
+    });
+  }
+
+  function TagSelect({ value, onChange }) {
+    return (
+      <select value={value || ""} onChange={onChange}
+        className={"border rounded-md px-2 py-1 text-sm bg-white " + (value ? "border-gray-300" : "border-red-400 bg-red-50")}>
+        <option value="">Choose a tag...</option>
+        {allCats.map(function (c) { return <option key={c} value={c}>{c}</option>; })}
+        <option value={SKIP}>Skip (do not import)</option>
+      </select>
+    );
+  }
+
+  // ── Summary comparison ─────────────────────────────────────────────────────
+  let summaryView = null;
+  if (summary) {
+    const g = matchGrant(grants, summary.grantCode);
+    const rowsOut = summary.months.map(function (ym) {
+      let wdPay = 0, wdOther = 0, wdIdc = 0;
+      summary.accounts.forEach(function (a) {
+        if (!a.isExpense) return;
+        const v = a.byMonth[ym] || 0;
+        if (a.kind === "payroll") wdPay += v; else if (a.kind === "idc") wdIdc += v; else wdOther += v;
+      });
+      const sys = g && systemMonth ? systemMonth(g.id, ym) : null;
+      return { ym: ym, wdPay: wdPay, wdOther: wdOther, wdIdc: wdIdc, sys: sys };
+    });
+    const flag = function (d) { return Math.abs(d) >= 1 ? "text-red-600 font-medium" : "text-green-700"; };
+    summaryView = (
+      <div className="bg-white border border-gray-200 rounded-lg p-4">
+        <div className="text-sm font-medium text-gray-800 mb-1">Workday versus the system: {summary.grantLabel || "unknown grant"}</div>
+        {!g && <Box tone="bad">This grant is not in the system, so there is nothing to compare against. Workday code: {summary.grantCode || "none found"}.</Box>}
+        <p className="text-xs text-gray-500 mb-3">Salaries and benefits are compared with the People section. Everything else is compared with the Research section. A difference of a dollar or more is shown in red. Nothing is changed by this view.</p>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead><tr className="border-b border-gray-200">
+              <th className={th}>Month</th>
+              <th className={th + " text-right"}>Workday salaries + benefits</th>
+              <th className={th + " text-right"}>System people</th>
+              <th className={th + " text-right"}>Difference</th>
+              <th className={th + " text-right"}>Workday other costs</th>
+              <th className={th + " text-right"}>System research</th>
+              <th className={th + " text-right"}>Difference</th>
+              <th className={th + " text-right"}>Workday indirects</th>
+            </tr></thead>
+            <tbody>
+              {rowsOut.map(function (r) {
+                const dp = r.sys ? r.wdPay - r.sys.pers : 0;
+                const dr = r.sys ? r.wdOther - r.sys.res : 0;
+                return (
+                  <tr key={r.ym} className="border-b border-gray-100">
+                    <td className={td}>{ymLabel(r.ym)}</td>
+                    <td className={tdR}>{money(r.wdPay)}</td>
+                    <td className={tdR}>{r.sys ? money(r.sys.pers) : "n/a"}</td>
+                    <td className={tdR + " " + (r.sys ? flag(dp) : "")}>{r.sys ? money(dp) : ""}</td>
+                    <td className={tdR}>{money(r.wdOther)}</td>
+                    <td className={tdR}>{r.sys ? money(r.sys.res) : "n/a"}</td>
+                    <td className={tdR + " " + (r.sys ? flag(dr) : "")}>{r.sys ? money(dr) : ""}</td>
+                    <td className={tdR}>{money(r.wdIdc)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  const unknown = plan ? Object.keys(plan.unknownGrants) : [];
+  const savedKeys = Object.keys(savedMap).sort();
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white border border-gray-200 rounded-lg p-4">
+        <div className="text-sm font-medium text-gray-800 mb-2">Import from Workday</div>
+        <p className="text-xs text-gray-500 mb-3">
+          Upload a Workday Excel export. An <b>expense detail</b> file (click a total in the Grants Ledger Summary, then Export to Excel) fills the Research tab.
+          A <b>Grants Ledger Summary</b> file gives a month by month comparison. Nothing is saved until you press Apply.
+        </p>
+        <div className="flex items-center gap-3 flex-wrap">
+          <label className="font-medium rounded-md cursor-pointer px-4 py-2 text-sm bg-blue-700 text-white hover:bg-blue-800">
+            {busy ? "Reading..." : "Choose Excel file"}
+            <input type="file" accept=".xlsx" onChange={handleFile} style={{ display: "none" }} disabled={busy} />
+          </label>
+          {fileName && <span className="text-xs text-gray-500">{fileName}</span>}
+          {(detail || summary || error) && <button onClick={reset} className="text-xs text-gray-500 underline">Clear</button>}
+        </div>
+        {error && <div className="mt-3"><Box tone="bad">{error}</Box></div>}
+        {done && (
+          <div className="mt-3"><Box tone="good">
+            Imported {done.lines} Research line{done.lines === 1 ? "" : "s"} totalling {money(done.total)} across {done.grantMonths} grant-month{done.grantMonths === 1 ? "" : "s"}. They are in the Research tab, marked "Workday import".
+          </Box></div>
+        )}
+      </div>
+
+      {summaryView}
+
+      {plan && (
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-sm font-medium text-gray-800 mb-1">Step 1: tag the Workday categories</div>
+          <p className="text-xs text-gray-500 mb-3">
+            {detail.lines.length} ledger lines read{detail.skipped ? ", " + detail.skipped + " rows ignored (no date or amount)" : ""}. Each Workday spend category needs a Research tag or Skip. Tags marked "suggested" are a starting guess. Change any that are wrong. Your choices are remembered for next time.
+          </p>
+          {unknown.length > 0 && (
+            <div className="mb-3"><Box tone="warn">
+              Lines for grants that are not in the system are left out: {unknown.map(function (u) { return u + " (" + money(plan.unknownGrants[u]) + ")"; }).join(", ")}.
+            </Box></div>
+          )}
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead><tr className="border-b border-gray-200">
+                <th className={th}>Workday spend category</th>
+                <th className={th + " text-right"}>Lines</th>
+                <th className={th + " text-right"}>Total</th>
+                <th className={th}>Research tag</th>
+              </tr></thead>
+              <tbody>
+                {plan.keys.map(function (k) {
+                  const isDraft = draftMap[k.key] && !savedMap[k.key];
+                  return (
+                    <tr key={k.key} className="border-b border-gray-100">
+                      <td className={td}>{k.key}</td>
+                      <td className={tdR}>{k.lines}</td>
+                      <td className={tdR}>{money(k.total)}</td>
+                      <td className={td}>
+                        <TagSelect value={map[k.key]} onChange={function (e) { handleTag(k.key, e.target.value); }} />
+                        {isDraft && <span className="ml-2 text-xs text-amber-600">suggested</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="text-sm font-medium text-gray-800 mt-6 mb-1">Step 2: choose the months to import</div>
+          <p className="text-xs text-gray-500 mb-3">
+            Salary and benefit lines are never imported. They are shown against the People section so you can see the difference. Months that already have lines you entered by hand start unticked, because importing on top would count those costs twice.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead><tr className="border-b border-gray-200">
+                <th className={th}></th>
+                <th className={th}>Grant</th>
+                <th className={th}>Month</th>
+                <th className={th + " text-right"}>To import</th>
+                <th className={th}>As</th>
+                <th className={th + " text-right"}>Already in system (by hand)</th>
+                <th className={th + " text-right"}>Earlier import (replaced)</th>
+                <th className={th + " text-right"}>Workday salaries</th>
+                <th className={th + " text-right"}>System people</th>
+              </tr></thead>
+              <tbody>
+                {plan.blocks.map(function (b) {
+                  const ex = existingForMonth(research, b.grantId, b.ym);
+                  const sys = systemMonth ? systemMonth(b.grantId, b.ym) : null;
+                  const catList = Object.values(b.cats);
+                  const nothing = catList.length === 0;
+                  return (
+                    <tr key={b.id} className={"border-b border-gray-100 " + (picked[b.id] ? "" : "opacity-60")}>
+                      <td className={td}>
+                        <input type="checkbox" checked={!!picked[b.id]} disabled={nothing}
+                          onChange={function (e) { handlePick(b.id, e.target.checked); }} />
+                      </td>
+                      <td className={td + " font-medium"}>{b.grantCode}</td>
+                      <td className={td + " whitespace-nowrap"}>{ymLabel(b.ym)}</td>
+                      <td className={tdR}>{money(b.research)}</td>
+                      <td className={td + " text-xs"}>
+                        {catList.map(function (c) { return c.category + " " + money(c.total); }).join("; ")}
+                        {b.untagged !== 0 && <span className="text-red-600"> {money(b.untagged)} not tagged yet</span>}
+                        {b.skipped !== 0 && <span className="text-gray-400"> {money(b.skipped)} skipped</span>}
+                      </td>
+                      <td className={tdR + " " + (ex.manual ? "text-amber-700 font-medium" : "")}>{money(ex.manual)}</td>
+                      <td className={tdR}>{money(ex.imported)}</td>
+                      <td className={tdR}>{money(b.payroll)}</td>
+                      <td className={tdR + " " + (sys && Math.abs(b.payroll - sys.pers) >= 1 ? "text-red-600" : "")}>{sys ? money(sys.pers) : "n/a"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-4 flex items-center gap-3 flex-wrap">
+            <button onClick={handleApply} disabled={untaggedKeys.length > 0 || chosen.length === 0}
+              className={"font-medium rounded-md px-4 py-2 text-sm text-white " + (untaggedKeys.length > 0 || chosen.length === 0 ? "bg-gray-300 cursor-not-allowed" : "bg-green-700 hover:bg-green-800 cursor-pointer")}>
+              Apply: write {newRows.length} line{newRows.length === 1 ? "" : "s"}, {money(newTotal)}
+            </button>
+            {Object.keys(draftMap).length > 0 && <button onClick={handleSaveTags} className="text-xs text-blue-700 underline">Save tags only</button>}
+            {untaggedKeys.length > 0 && <span className="text-xs text-red-600">{untaggedKeys.length} Workday categor{untaggedKeys.length === 1 ? "y still needs" : "ies still need"} a tag.</span>}
+            {untaggedKeys.length === 0 && chosen.length === 0 && <span className="text-xs text-gray-500">Tick at least one month.</span>}
+          </div>
+        </div>
+      )}
+
+      <div className="bg-white border border-gray-200 rounded-lg p-4">
+        <div className="text-sm font-medium text-gray-800 mb-1">Saved tags</div>
+        <p className="text-xs text-gray-500 mb-3">How each Workday spend category is filed. Change a tag here and it applies to the next import.</p>
+        {savedKeys.length === 0 ? (
+          <div className="text-xs text-gray-400">No tags saved yet. They appear here after your first import.</div>
+        ) : (
+          <table className="w-full">
+            <thead><tr className="border-b border-gray-200"><th className={th}>Workday spend category</th><th className={th}>Research tag</th></tr></thead>
+            <tbody>
+              {savedKeys.map(function (k) {
+                return (
+                  <tr key={k} className="border-b border-gray-100">
+                    <td className={td}>{k}</td>
+                    <td className={td}><TagSelect value={savedMap[k]} onChange={function (e) { handleSavedTag(k, e.target.value); }} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {log.length > 0 && (
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="text-sm font-medium text-gray-800 mb-2">Import history</div>
+          <table className="w-full">
+            <thead><tr className="border-b border-gray-200">
+              <th className={th}>When</th><th className={th}>By</th><th className={th}>File</th>
+              <th className={th + " text-right"}>Grant-months</th><th className={th + " text-right"}>Lines</th><th className={th + " text-right"}>Total</th>
+            </tr></thead>
+            <tbody>
+              {log.slice().reverse().map(function (e, i) {
+                return (
+                  <tr key={i} className="border-b border-gray-100">
+                    <td className={td + " whitespace-nowrap"}>{new Date(e.at).toLocaleString()}</td>
+                    <td className={td}>{e.by}</td>
+                    <td className={td + " text-xs"}>{e.file}</td>
+                    <td className={tdR}>{e.grantMonths}</td>
+                    <td className={tdR}>{e.lines}</td>
+                    <td className={tdR}>{money(e.total)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
