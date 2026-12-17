@@ -9,13 +9,9 @@
  */
 import { useMemo, useState } from "react";
 import { listQuarters, buildReport, ymLabel, ymShort } from "../lib/report";
+import { dollars, CARD_TITLE } from "./ui";
 
-function money(n) {
-  if (n == null || isNaN(n)) return "$0";
-  const v = Math.round(n);
-  const s = "$" + Math.abs(v).toLocaleString("en-CA");
-  return v < 0 ? "(" + s + ")" : s;
-}
+const money = dollars;
 const th = "text-left text-[11px] font-medium text-gray-500 uppercase tracking-wide py-1.5 pr-3 border-b border-gray-300";
 const thR = th + " text-right";
 const td = "py-1.5 pr-3 text-xs text-gray-800 border-b border-gray-100 align-top";
@@ -135,7 +131,7 @@ export default function QuarterlyReport({ data, setData, forecastFn, fc0, labNam
 
       <div className="bg-white border border-gray-200 rounded-lg p-4 gms-no-print">
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="text-sm font-medium text-gray-800">Quarterly report</div>
+          <div className={CARD_TITLE}>Quarterly report</div>
           <select value={quarter.key} onChange={(e) => setQKey(e.target.value)} className="border border-gray-300 rounded-md px-2 py-1.5 text-sm bg-white">
             {quarters.map(function (q) { return <option key={q.key} value={q.key}>{q.label} ({q.range})</option>; })}
           </select>

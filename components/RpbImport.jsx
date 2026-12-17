@@ -9,16 +9,9 @@
  */
 import { useState } from "react";
 import { parseRpb, planRpb, rpbRecord } from "../lib/rpb";
+import { money, dollars, TH, TH_R, TD, TD_R, CARD_TITLE } from "./ui";
 
-function money(n) {
-  if (n == null || isNaN(n)) return "$0.00";
-  const s = "$" + Math.abs(+n).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return +n < 0 ? "(" + s + ")" : s;
-}
-const th = "text-left text-xs font-medium text-gray-500 uppercase tracking-wide py-2 pr-3 border-b border-gray-200";
-const thR = th + " text-right";
-const td = "py-2 pr-3 text-sm text-gray-800 border-b border-gray-100 align-top";
-const tdR = td + " text-right tabular-nums whitespace-nowrap";
+const th = TH, thR = TH_R, td = TD, tdR = TD_R;
 const inp = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white w-full";
 
 function Box({ children, tone }) {
@@ -208,7 +201,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
     <div className={"space-y-4 " + (showImport ? "mb-4" : "mt-4")}>
       {showImport && <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className="flex items-center justify-between mb-1">
-          <div className="text-sm font-medium text-gray-800">Import an RPB</div>
+          <div className={CARD_TITLE + ""}>Import an RPB</div>
           {onClose && <button onClick={() => { reset(); setDone(""); onClose(); }} className="text-xs text-gray-500 underline">Close</button>}
         </div>
         <p className="text-xs text-gray-500 mb-3">
@@ -238,7 +231,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
 
       {showImport && rpb && plan && (
         <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-4">
-          <div className="text-sm font-medium text-gray-800">What the RPB says</div>
+          <div className={CARD_TITLE + ""}>What the RPB says</div>
           {rpb.warnings.length > 0 && <Box tone="warn">Please check: {rpb.warnings.join(" ")}</Box>}
           <RpbFacts r={rpb} today={today} />
 
@@ -323,7 +316,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
       {showOnFile && onFile.length > 0 && (
         <div className="bg-white border border-gray-200 rounded-lg p-4">
           <div className="flex items-center justify-between">
-            <div className="text-sm font-medium text-gray-800">RPBs on file <span className="text-gray-400 font-normal">({onFile.length})</span></div>
+            <div className={CARD_TITLE + ""}>RPBs on file <span className="text-gray-400 font-normal">({onFile.length})</span></div>
             <button onClick={() => setShowList(!showList)} className="text-xs text-blue-700 underline">{showList ? "Hide" : "Show"}</button>
           </div>
           {showList && <><table className="w-full mt-2">
@@ -337,7 +330,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
                     <td className={td + " whitespace-nowrap"}>{g.rpb.date} · {g.rpb.batch}</td>
                     <td className={td}>{g.rpb.spendUntil}</td>
                     <td className={td}>{g.rpb.rateText}</td>
-                    <td className={tdR}>{g.rpb.total ? money(g.rpb.total.final) : ""}</td>
+                    <td className={tdR}>{g.rpb.total ? dollars(g.rpb.total.final) : ""}</td>
                     <td className={td + " pl-3 text-xs"}>{certs.length === 0 ? "None required" : certs.map(function (c) { return <div key={c.key} className={c.expired ? "text-red-600" : ""}>{c.text}</div>; })}</td>
                     <td className={td}><button className="text-xs text-blue-700 underline" onClick={() => setOpen(Object.assign({}, open, { [g.id]: !open[g.id] }))}>{open[g.id] ? "Hide" : "Details"}</button></td>
                   </tr>,

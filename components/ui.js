@@ -1,0 +1,33 @@
+/**
+ * Lab GMS — shared look for the newer pages
+ * components/ui.js
+ *
+ * One place for how amounts are written and how tables and headings look,
+ * so every tab reads the same way. The older tabs in pages/index.jsx use the
+ * same values.
+ */
+
+/** Amount with cents, for checking against a document: $1,234.56 or -$1,234.56. */
+export function money(n) {
+  if (n === null || n === undefined || isNaN(n)) return "$0.00";
+  const v = Math.round(+n * 100) / 100;
+  const s = "$" + Math.abs(v).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return v < 0 ? "-" + s : s;
+}
+/** Whole dollars, for summaries: $1,235 or -$1,235. */
+export function dollars(n) {
+  if (n === null || n === undefined || isNaN(n)) return "$0";
+  const v = Math.round(+n);
+  const s = "$" + Math.abs(v).toLocaleString("en-CA");
+  return v < 0 ? "-" + s : s;
+}
+
+// Tables
+export const TH = "text-left text-xs font-medium text-gray-500 uppercase tracking-wide py-2 pr-3 border-b border-gray-200";
+export const TH_R = TH + " text-right";
+export const TD = "py-2 pr-3 text-sm text-gray-800 border-b border-gray-100 align-top";
+export const TD_R = TD + " text-right tabular-nums whitespace-nowrap";
+
+// Headings
+export const CARD_TITLE = "text-base font-medium text-gray-700"; // the title of a card, same as the older tabs
+export const SUB_TITLE = "text-sm font-medium text-gray-800";    // a section inside a card
