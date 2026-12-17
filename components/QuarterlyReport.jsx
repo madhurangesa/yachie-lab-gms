@@ -64,22 +64,51 @@ export default function QuarterlyReport({ data, setData, forecastFn, fc0, labNam
       return next;
     });
   }
+  // Print only the report: copy it into a hidden frame with its own page setup,
+  // so nothing else on the screen can shift or cut it.
+  function savePdf() {
+    const src = document.getElementById("gms-report");
+    if (!src) return;
+    const old = document.getElementById("gms-print-frame");
+    if (old) old.remove();
+    const frame = document.createElement("iframe");
+    frame.id = "gms-print-frame";
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    document.body.appendChild(frame);
+    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(function (n) { return n.outerHTML; }).join("");
+    const title = labName + " quarterly report " + quarter.label;
+    const page =
+      "@page { size: letter portrait; margin: 13mm; }" +
+      "html, body { margin: 0; padding: 0; background: #fff; }" +
+      "#gms-report { border: 0 !important; padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; box-shadow: none !important; }" +
+      ".gms-no-print { display: none !important; }" +
+      ".gms-avoid-break, tr { break-inside: avoid; page-break-inside: avoid; }" +
+      "* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }";
+    const doc = frame.contentDocument;
+    doc.open();
+    doc.write("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + title.replace(/</g, "") + "</title>" + styles + "<style>" + page + "</style></head><body>" + src.outerHTML + "</body></html>");
+    doc.close();
+    let fired = false;
+    const go = function () {
+      if (fired) return;
+      fired = true;
+      const w = frame.contentWindow;
+      w.onafterprint = function () { setTimeout(function () { frame.remove(); }, 500); };
+      w.focus();
+      w.print();
+    };
+    // Wait for the copied stylesheets to load before printing.
+    frame.onload = function () { setTimeout(go, 150); };
+    setTimeout(go, 1500);
+  }
+
   const live = rep.grants.filter(function (g) { return g.status !== "ended"; });
   const checked = live.filter(function (g) { return g.wdPay !== null; });
   const prepared = today.toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric" });
 
   return (
     <div className="space-y-4">
-      <style>{`
-        @media print {
-          @page { size: letter; margin: 14mm; }
-          body * { visibility: hidden !important; }
-          #gms-report, #gms-report * { visibility: visible !important; }
-          #gms-report { position: absolute; left: 0; top: 0; width: 100%; border: 0 !important; padding: 0 !important; box-shadow: none !important; }
-          .gms-no-print { display: none !important; }
-          .gms-avoid-break { break-inside: avoid; }
-        }
-      `}</style>
 
       <div className="bg-white border border-gray-200 rounded-lg p-4 gms-no-print">
         <div className="flex items-center gap-3 flex-wrap">
@@ -87,7 +116,7 @@ export default function QuarterlyReport({ data, setData, forecastFn, fc0, labNam
           <select value={quarter.key} onChange={(e) => setQKey(e.target.value)} className="border border-gray-300 rounded-md px-2 py-1.5 text-sm bg-white">
             {quarters.map(function (q) { return <option key={q.key} value={q.key}>{q.label} ({q.range})</option>; })}
           </select>
-          <button onClick={() => window.print()} className="font-medium rounded-md px-4 py-2 text-sm bg-blue-700 text-white hover:bg-blue-800">Save as PDF</button>
+          <button onClick={savePdf} className="font-medium rounded-md px-4 py-2 text-sm bg-blue-700 text-white hover:bg-blue-800">Save as PDF</button>
           <span className="text-xs text-gray-500">In the print window, choose "Save as PDF" as the printer. Then attach the file to your email.</span>
         </div>
         <p className="text-xs text-gray-500 mt-2">
