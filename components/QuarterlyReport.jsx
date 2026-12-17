@@ -64,43 +64,55 @@ export default function QuarterlyReport({ data, setData, forecastFn, fc0, labNam
       return next;
     });
   }
-  // Print only the report: copy it into a hidden frame with its own page setup,
-  // so nothing else on the screen can shift or cut it.
+  // Print only the report. A copy of it is placed directly under <body> and,
+  // for printing only, everything else on the page is switched off. The copy
+  // then lays out on a clean page with normal margins.
   function savePdf() {
     const src = document.getElementById("gms-report");
     if (!src) return;
-    const old = document.getElementById("gms-print-frame");
-    if (old) old.remove();
-    const frame = document.createElement("iframe");
-    frame.id = "gms-print-frame";
-    frame.setAttribute("aria-hidden", "true");
-    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
-    document.body.appendChild(frame);
-    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(function (n) { return n.outerHTML; }).join("");
-    const title = labName + " quarterly report " + quarter.label;
-    const page =
-      "@page { size: letter portrait; margin: 13mm; }" +
-      "html, body { margin: 0; padding: 0; background: #fff; }" +
-      "#gms-report { border: 0 !important; padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; box-shadow: none !important; }" +
-      ".gms-no-print { display: none !important; }" +
-      ".gms-avoid-break, tr { break-inside: avoid; page-break-inside: avoid; }" +
-      "* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }";
-    const doc = frame.contentDocument;
-    doc.open();
-    doc.write("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + title.replace(/</g, "") + "</title>" + styles + "<style>" + page + "</style></head><body>" + src.outerHTML + "</body></html>");
-    doc.close();
-    let fired = false;
-    const go = function () {
-      if (fired) return;
-      fired = true;
-      const w = frame.contentWindow;
-      w.onafterprint = function () { setTimeout(function () { frame.remove(); }, 500); };
-      w.focus();
-      w.print();
+    const clear = function () {
+      const a = document.getElementById("gms-print-root"); if (a) a.remove();
+      const b = document.getElementById("gms-print-style"); if (b) b.remove();
     };
-    // Wait for the copied stylesheets to load before printing.
-    frame.onload = function () { setTimeout(go, 150); };
-    setTimeout(go, 1500);
+    clear();
+    const style = document.createElement("style");
+    style.id = "gms-print-style";
+    style.textContent =
+      "#gms-print-root { display: none; }" +
+      "@media print {" +
+      "  @page { size: letter portrait; margin: 13mm; }" +
+      "  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; height: auto !important; overflow: visible !important; }" +
+      "  body > *:not(#gms-print-root) { display: none !important; }" +
+      "  #gms-print-root { display: block !important; }" +
+      // The main page has an older print rule that hides everything; the report copy must stay visible.
+      "  #gms-print-root, #gms-print-root * { visibility: visible !important; }" +
+      "  #gms-print-root > div { border: 0 !important; padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; box-shadow: none !important; }" +
+      "  #gms-print-root .gms-no-print { display: none !important; }" +
+      "  #gms-print-root .gms-avoid-break, #gms-print-root tr { break-inside: avoid; page-break-inside: avoid; }" +
+      "  #gms-print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }" +
+      "}";
+    document.head.appendChild(style);
+    const root = document.createElement("div");
+    root.id = "gms-print-root";
+    const copy = src.cloneNode(true);
+    copy.removeAttribute("id");
+    root.appendChild(copy);
+    document.body.appendChild(root);
+    // The page title becomes the suggested PDF file name.
+    const oldTitle = document.title;
+    document.title = labName + " quarterly report " + quarter.label;
+    let done = false;
+    const finish = function () {
+      if (done) return;
+      done = true;
+      document.title = oldTitle;
+      window.removeEventListener("afterprint", finish);
+      clear();
+    };
+    window.addEventListener("afterprint", finish);
+    setTimeout(function () { window.print(); }, 50);
+    // Safety net if the browser never reports that printing ended.
+    setTimeout(finish, 10 * 60 * 1000);
   }
 
   const live = rep.grants.filter(function (g) { return g.status !== "ended"; });
