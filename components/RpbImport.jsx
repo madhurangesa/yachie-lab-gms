@@ -98,7 +98,7 @@ function RpbFacts({ r, today }) {
   );
 }
 
-export default function RpbImport({ data, setData, fc0, makeId, userName, onBackup }) {
+export default function RpbImport({ data, setData, fc0, makeId, userName, onBackup, part, onClose }) {
   const grants = Array.isArray(data.grants) ? data.grants : [];
   const today = new Date().toISOString().slice(0, 10);
   const [dragging, setDragging] = useState(false);
@@ -112,6 +112,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
   const [flows, setFlows] = useState([]);       // money-in lines, editable
   const [done, setDone] = useState("");
   const [open, setOpen] = useState({});         // RPBs on file: which rows are expanded
+  const [showList, setShowList] = useState(false);
 
   function reset() { setError(""); setFileName(""); setRpb(null); setPlan(null); setDraft(null); setFieldOn({}); setFlows([]); }
 
@@ -199,10 +200,17 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
 
   const onFile = grants.filter(function (g) { return g && g.rpb; });
 
+  const showImport = part !== "onfile";
+  const showOnFile = part !== "import";
+  if (!showImport && onFile.length === 0) return null;
+
   return (
-    <div className="space-y-4 mb-4">
-      <div className="bg-white border border-gray-200 rounded-lg p-4">
-        <div className="text-sm font-medium text-gray-800 mb-1">Import an RPB</div>
+    <div className={"space-y-4 " + (showImport ? "mb-4" : "mt-4")}>
+      {showImport && <div className="bg-white border border-gray-200 rounded-lg p-4">
+        <div className="flex items-center justify-between mb-1">
+          <div className="text-sm font-medium text-gray-800">Import an RPB</div>
+          {onClose && <button onClick={() => { reset(); setDone(""); onClose(); }} className="text-xs text-gray-500 underline">Close</button>}
+        </div>
         <p className="text-xs text-gray-500 mb-3">
           Drop the Research Project Budget PDF from Research Services to add a new grant, or to update one that is already here (more money, a new end date, a new rate).
           The PDF is read on your computer and is not stored. Nothing is saved until you press Apply.
@@ -226,9 +234,9 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
         </div>
         {error && <div className="mt-3"><Box tone="bad">{error}</Box></div>}
         {done && <div className="mt-3"><Box tone="good">{done}</Box></div>}
-      </div>
+      </div>}
 
-      {rpb && plan && (
+      {showImport && rpb && plan && (
         <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-4">
           <div className="text-sm font-medium text-gray-800">What the RPB says</div>
           {rpb.warnings.length > 0 && <Box tone="warn">Please check: {rpb.warnings.join(" ")}</Box>}
@@ -312,10 +320,13 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
         </div>
       )}
 
-      {onFile.length > 0 && (
+      {showOnFile && onFile.length > 0 && (
         <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="text-sm font-medium text-gray-800 mb-2">RPBs on file</div>
-          <table className="w-full">
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-medium text-gray-800">RPBs on file <span className="text-gray-400 font-normal">({onFile.length})</span></div>
+            <button onClick={() => setShowList(!showList)} className="text-xs text-blue-700 underline">{showList ? "Hide" : "Show"}</button>
+          </div>
+          {showList && <><table className="w-full mt-2">
             <thead><tr><th className={th}>Grant</th><th className={th}>RPB</th><th className={th}>Funds can be used until</th><th className={th}>Rate</th><th className={thR}>Budget total</th><th className={th + " pl-3"}>Certificates</th><th className={th}></th></tr></thead>
             <tbody>
               {onFile.map(function (g) {
@@ -343,7 +354,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
               })}
             </tbody>
           </table>
-          <div className="text-[11px] text-gray-500 mt-2">Certificate dates are as printed on the RPB. A certificate may have been renewed since.</div>
+          <div className="text-[11px] text-gray-500 mt-2">Certificate dates are as printed on the RPB. A certificate may have been renewed since.</div></>}
         </div>
       )}
     </div>
