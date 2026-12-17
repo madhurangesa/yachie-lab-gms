@@ -80,15 +80,23 @@ export default function QuarterlyReport({ data, setData, forecastFn, fc0, labNam
     style.textContent =
       "#gms-print-root { display: none; }" +
       "@media print {" +
-      "  @page { size: letter portrait; margin: 13mm; }" +
+      // Page margins are built into the copy itself (a spacer that repeats at the top and
+      // bottom of every page, plus side padding), so they hold even when the print window's
+      // Margins setting is None.
+      "  @page { size: letter portrait; margin: 0; }" +
+      "  #gms-print-root table.gms-pf { width: 100%; border-collapse: collapse; border-spacing: 0; }" +
+      "  #gms-print-root table.gms-pf > thead { display: table-header-group; }" +
+      "  #gms-print-root table.gms-pf > tfoot { display: table-footer-group; }" +
+      "  #gms-print-root td.gms-pf-space { height: 13mm; padding: 0; border: 0; }" +
+      "  #gms-print-root td.gms-pf-body { padding: 0 14mm; border: 0; vertical-align: top; }" +
       "  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; height: auto !important; overflow: visible !important; }" +
       "  body > *:not(#gms-print-root) { display: none !important; }" +
       "  #gms-print-root { display: block !important; }" +
       // The main page has an older print rule that hides everything; the report copy must stay visible.
       "  #gms-print-root, #gms-print-root * { visibility: visible !important; }" +
-      "  #gms-print-root > div { border: 0 !important; padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; box-shadow: none !important; }" +
+      "  #gms-print-root .gms-print-copy { border: 0 !important; padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; box-shadow: none !important; }" +
       "  #gms-print-root .gms-no-print { display: none !important; }" +
-      "  #gms-print-root .gms-avoid-break, #gms-print-root tr { break-inside: avoid; page-break-inside: avoid; }" +
+      "  #gms-print-root .gms-avoid-break, #gms-print-root .gms-print-copy tr { break-inside: avoid; page-break-inside: avoid; }" +
       "  #gms-print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }" +
       "}";
     document.head.appendChild(style);
@@ -96,7 +104,10 @@ export default function QuarterlyReport({ data, setData, forecastFn, fc0, labNam
     root.id = "gms-print-root";
     const copy = src.cloneNode(true);
     copy.removeAttribute("id");
-    root.appendChild(copy);
+    copy.classList.add("gms-print-copy");
+    root.innerHTML = '<table class="gms-pf"><thead><tr><td class="gms-pf-space"></td></tr></thead>' +
+      '<tfoot><tr><td class="gms-pf-space"></td></tr></tfoot><tbody><tr><td class="gms-pf-body"></td></tr></tbody></table>';
+    root.querySelector("td.gms-pf-body").appendChild(copy);
     document.body.appendChild(root);
     // The page title becomes the suggested PDF file name.
     const oldTitle = document.title;
