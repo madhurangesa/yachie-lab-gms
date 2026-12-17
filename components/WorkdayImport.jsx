@@ -43,6 +43,7 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
   const savedMap = (data.wdMap && typeof data.wdMap === "object") ? data.wdMap : {};
   const log = Array.isArray(data.wdImports) ? data.wdImports : [];
 
+  const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fileName, setFileName] = useState("");
@@ -71,10 +72,29 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
     setDetail(null); setSummary(null); setError(""); setFileName(""); setDraftMap({}); setPicked({}); setDone(null);
   }
 
-  async function handleFile(e) {
+  function handleFile(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
+    loadFile(file);
+  }
+
+  // Dropping a file on the box does the same as choosing it.
+  function handleDrop(e) {
+    e.preventDefault();
+    setDragging(false);
+    if (busy) return;
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    loadFile(file);
+  }
+
+  async function loadFile(file) {
     if (!file) return;
+    if (!/\.xlsx$/i.test(file.name)) {
+      reset();
+      setFileName(file.name);
+      setError("That is not an Excel (.xlsx) file. In Workday, use Export to Excel and upload the file it downloads.");
+      return;
+    }
     reset();
     setBusy(true);
     setFileName(file.name);
@@ -244,14 +264,52 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
           Upload a Workday Excel export. An <b>expense detail</b> file (click a total in the Grants Ledger Summary, then Export to Excel) fills the Research tab.
           A <b>Grants Ledger Summary</b> file gives a month by month comparison. Nothing is saved until you press Apply.
         </p>
-        <div className="flex items-center gap-3 flex-wrap">
-          <label className="font-medium rounded-md cursor-pointer px-4 py-2 text-sm bg-blue-700 text-white hover:bg-blue-800">
-            {busy ? "Reading..." : "Choose Excel file"}
-            <input type="file" accept=".xlsx" onChange={handleFile} style={{ display: "none" }} disabled={busy} />
-          </label>
-          {fileName && <span className="text-xs text-gray-500">{fileName}</span>}
-          {(detail || summary || error) && <button onClick={reset} className="text-xs text-gray-500 underline">Clear</button>}
+        <div
+          onDragOver={(e) => { e.preventDefault(); if (!dragging) setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          className={"rounded-lg border-2 border-dashed px-4 py-6 text-center " + (dragging ? "border-blue-500 bg-blue-50" : "border-gray-300 bg-gray-50")}
+        >
+          <div className="text-sm text-gray-700 mb-3">{dragging ? "Drop the file to read it" : "Drag a Workday Excel file here"}</div>
+          <div className="flex items-center justify-center gap-3 flex-wrap">
+            <span className="text-xs text-gray-400">or</span>
+            <label className="font-medium rounded-md cursor-pointer px-4 py-2 text-sm bg-blue-700 text-white hover:bg-blue-800">
+              {busy ? "Reading..." : "Choose Excel file"}
+              <input type="file" accept=".xlsx" onChange={handleFile} style={{ display: "none" }} disabled={busy} />
+            </label>
+            {fileName && <span className="text-xs text-gray-500">{fileName}</span>}
+            {(detail || summary || error) && <button onClick={reset} className="text-xs text-gray-500 underline">Clear</button>}
+          </div>
         </div>
+        <details className="mt-3 text-xs text-gray-600" open={!detail && !summary}>
+          <summary className="cursor-pointer text-sm font-medium text-gray-700">Which Excel files to download from Workday</summary>
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            <div>
+              <div className="font-medium text-gray-800 mb-1">1. Expense detail file (this one fills the Research tab)</div>
+              <ol className="list-decimal ml-4 space-y-1">
+                <li>In Workday, search for <b>Grants Ledger Summary</b> and open the report.</li>
+                <li>Organization: choose the grant. Time Period: <b>Current Fiscal YTD</b>.</li>
+                <li>Click OK. On the total expenses row, click the blue amount in the <b>Total</b> column.</li>
+                <li>In the window that opens, click the <b>Export to Excel</b> icon above the table, then Download. If Workday offers Notify Me Later, the file arrives in your Workday notifications.</li>
+                <li>The file is called <b>Details_View.xlsx</b>. Repeat for each grant.</li>
+              </ol>
+            </div>
+            <div>
+              <div className="font-medium text-gray-800 mb-1">2. Grants Ledger Summary file (optional, for checking)</div>
+              <ol className="list-decimal ml-4 space-y-1">
+                <li>Run the same report for the grant.</li>
+                <li>Click the <b>Export to Excel</b> icon on the report itself, then Download.</li>
+                <li>The file name contains <b>Grants Ledger Summary</b>.</li>
+              </ol>
+              <p className="mt-2">It shows Workday against the system month by month. It never changes anything.</p>
+            </div>
+          </div>
+          <ul className="mt-3 list-disc ml-4 space-y-1">
+            <li>Do this once a quarter, and export the fiscal year to date each time. Importing a month again replaces the earlier import, so late postings and corrections come through without doubling.</li>
+            <li>The file name does not matter. The file type is recognised from its contents.</li>
+            <li>Salary and benefit lines are never imported. They are only compared with the People section.</li>
+          </ul>
+        </details>
         {error && <div className="mt-3"><Box tone="bad">{error}</Box></div>}
         {done && (
           <div className="mt-3"><Box tone="good">
