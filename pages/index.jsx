@@ -15,6 +15,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Head from "next/head";
 import WorkdayImport from "../components/WorkdayImport";
+import QuarterlyReport from "../components/QuarterlyReport";
 import {
   AreaChart, Area, LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -130,10 +131,10 @@ const ES = {
   intlMScYr12: 1833, intlMScYr2plus: 1833,
   tuitionEscalation: 0.03,
 };
-const BLANK = { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [] };
+const BLANK = { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {} };
 
 function safe(d) {
-  if (!d || typeof d !== "object") return { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [] };
+  if (!d || typeof d !== "object") return { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {} };
   return {
     settings:    (d.settings && typeof d.settings === "object") ? d.settings : { ...ES },
     grants:      Array.isArray(d.grants)      ? d.grants      : [],
@@ -145,6 +146,9 @@ function safe(d) {
     // Workday import: saved category tags and the import history
     wdMap:       (d.wdMap && typeof d.wdMap === "object" && !Array.isArray(d.wdMap)) ? d.wdMap : {},
     wdImports:   Array.isArray(d.wdImports)   ? d.wdImports   : [],
+    // Workday salaries per grant and month (for the report's check), and report notes per quarter
+    wdPayroll:   (d.wdPayroll && typeof d.wdPayroll === "object" && !Array.isArray(d.wdPayroll)) ? d.wdPayroll : {},
+    reportNotes: (d.reportNotes && typeof d.reportNotes === "object" && !Array.isArray(d.reportNotes)) ? d.reportNotes : {},
   };
 }
 
@@ -2617,7 +2621,7 @@ export default function Home() {
   const D = safe(data);
   const ag = D.grants.filter((g) => g && g.active);
   const total = ag.reduce((s, g) => s + (+g.totalAward || 0), 0);
-  const TABS = [["dashboard","Dashboard"],["grants","Grants"],["people","People"],["research","Research"],["students","Lab Members"],["workday","Workday import"],["settings","Settings"]];
+  const TABS = [["dashboard","Dashboard"],["grants","Grants"],["people","People"],["research","Research"],["students","Lab Members"],["workday","Workday import"],["report","Quarterly report"],["settings","Settings"]];
 
   // What the system holds for one grant in one month, for the Workday comparison.
   // Runs the same forecast the dashboard uses, far enough out to cover today.
@@ -2699,6 +2703,7 @@ export default function Home() {
           {tab==="research"  && <Research  data={data} setData={setData} />}
           {tab==="students"  && <Students  data={data} />}
           {tab==="workday"   && <WorkdayImport data={D} setData={setData} cats={CATS} systemMonth={systemMonth} onBackup={backupJson} makeId={uid} userName={userName} />}
+          {tab==="report"    && <QuarterlyReport data={D} setData={setData} forecastFn={(n) => forecast(data, n)} fc0={FC0} labName={LAB_NAME} userName={userName} />}
           {tab==="settings"  && <Settings  data={data} setData={setData} userName={userName} setUserName={setUserName} />}
         </div>
       </div>
