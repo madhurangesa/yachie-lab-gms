@@ -16,6 +16,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import Head from "next/head";
 import WorkdayImport from "../components/WorkdayImport";
 import QuarterlyReport from "../components/QuarterlyReport";
+import RpbImport from "../components/RpbImport";
 import {
   AreaChart, Area, LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -2642,7 +2643,7 @@ export default function Home() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "gms-before-workday-import-" + new Date().toISOString().slice(0,19).replace(/[:T]/g,"-") + ".json";
+    a.download = "gms-backup-before-import-" + new Date().toISOString().slice(0,19).replace(/[:T]/g,"-") + ".json";
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -2698,6 +2699,7 @@ export default function Home() {
         <SyncBar state={syncState} meta={syncMeta} onSync={loadFromServer} onSave={saveToServer} saveError={saveError} />
         <div className="p-4">
           {tab==="dashboard" && <Dashboard data={data} fc={fc} fcMonths={fcMonths} setFcMonths={setFcMonths} />}
+          {tab==="grants"    && <RpbImport data={D} setData={setData} fc0={FC0} makeId={uid} userName={userName} onBackup={backupJson} />}
           {tab==="grants"    && <Grants    data={data} setData={setData} fc={fc} />}
           {tab==="people"    && <People    data={data} setData={setData} />}
           {tab==="research"  && <Research  data={data} setData={setData} />}
