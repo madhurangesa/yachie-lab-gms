@@ -409,6 +409,11 @@ function Badge({ c = "blue", children }) {
   const m = { blue:"bg-blue-50 text-blue-800", green:"bg-green-50 text-green-800", amber:"bg-amber-50 text-amber-800", red:"bg-red-50 text-red-700", gray:"bg-gray-100 text-gray-600", purple:"bg-purple-50 text-purple-800" };
   return <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${m[c]||m.blue}`}>{children}</span>;
 }
+// Table headings. Plain money columns are right-aligned so the figures line up.
+const NUM_COLS = ["Starting balance", "Amount", "Base/mo", "Monthly/mo"];
+function thc(h, extra) {
+  return "py-2 font-medium " + (NUM_COLS.includes(h) ? "pr-6 text-right" : "pr-3 text-left") + (extra ? " " + extra : "");
+}
 function Card({ children, className = "" }) {
   return <div className={`bg-white border border-gray-200 rounded-lg p-4 ${className}`}>{children}</div>;
 }
@@ -1187,9 +1192,9 @@ function Dashboard({ data, fc, fcMonths, setFcMonths }) {
       <Card>
         <SH title="Grant status" />
         <div className="overflow-x-auto">
-          <table className="w-full text-sm" style={{ tableLayout:"fixed", minWidth:680 }}>
+          <table className="w-full text-sm tabular-nums" style={{ tableLayout:"fixed", minWidth:680 }}>
             <thead>
-              <tr className="text-xs text-gray-400 uppercase border-b border-gray-100">
+              <tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">
                 {["Grant","Funder","Type","Balance (Apr 25)","IDC","36mo balance","Mo left","Status"].map((h) => (
                   <th key={h} className="py-2 pr-2 text-left font-medium">{h}</th>
                 ))}
@@ -1418,9 +1423,9 @@ function ActualsPanel({ grantId, data, fc, setData, onClose }) {
         <button onClick={onClose} className="text-green-200 hover:text-white text-xs px-2 py-0.5 border border-green-500 rounded">Close</button>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm tabular-nums">
           <thead>
-            <tr className="text-xs text-gray-400 uppercase border-b border-gray-100 bg-gray-50">
+            <tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200 bg-gray-50">
               <th className="py-2 px-3 text-left font-medium">Month</th>
               <th className="py-2 px-3 text-left font-medium">Actual spend (Workday)</th>
               <th className="py-2 px-3 text-left font-medium">Forecast spend</th>
@@ -1629,8 +1634,8 @@ function Grants({ data, setData, fc, onImportRpb }) {
           </div>
         )}
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-xs text-gray-400 uppercase border-b border-gray-100">{["Active","Code","Funder","Type","Dates","Starting balance","Total inflows","IDC","Notes",""].map((h) => <th key={h} className="py-2 pr-3 text-left font-medium whitespace-nowrap" title={h==="IDC" ? "Indirect costs (overhead): the rate your institution charges on eligible direct costs. Capital grants are often exempt. Operating grants are typically 20 to 60%." : undefined}>{h}{h==="IDC" && <span className="ml-1 normal-case text-gray-300 cursor-help">ⓘ</span>}</th>)}</tr></thead>
+          <table className="w-full text-sm tabular-nums">
+            <thead><tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">{["Active","Code","Funder","Type","Dates","Starting balance","Total inflows","IDC","Notes",""].map((h) => <th key={h} className={thc(h, "whitespace-nowrap")} title={h==="IDC" ? "Indirect costs (overhead): the rate your institution charges on eligible direct costs. Capital grants are often exempt. Operating grants are typically 20 to 60%." : undefined}>{h}{h==="IDC" && <span className="ml-1 normal-case text-gray-300 cursor-help">ⓘ</span>}</th>)}</tr></thead>
             <tbody>
               {D.grants.map((g) => (
                 <tr key={g.id} className={"border-b border-gray-50 " + (!g.active?"opacity-50":"")}>
@@ -1641,7 +1646,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
                   <td className="py-2 pr-3 text-gray-600">{g.funder}</td>
                   <td className="py-2 pr-3"><Badge c={g.type==="Capital"?"amber":"blue"}>{g.type}</Badge></td>
                   <td className="py-2 pr-3 text-xs text-gray-500">{g.startDate&&g.startDate.slice(0,7)} – {g.endDate&&g.endDate.slice(0,7)}</td>
-                  <td className="py-2 pr-3 font-medium">{f$(g.totalAward)}</td>
+                  <td className="py-2 pr-6 font-medium text-right">{f$(g.totalAward)}</td>
                   <td className="py-2 pr-3">
                     {(() => {
                       const total = D.inflows
@@ -1682,8 +1687,8 @@ function Grants({ data, setData, fc, onImportRpb }) {
             <div className="flex gap-2"><Btn onClick={saveInflow}>Save</Btn><Btn onClick={() => setInfForm(null)} v="secondary">Cancel</Btn></div>
           </div>
         )}
-        <table className="w-full text-sm">
-          <thead><tr className="text-xs text-gray-400 uppercase border-b border-gray-100">{["Grant","Date","Amount","Notes",""].map((h) => <th key={h} className="py-2 pr-3 text-left font-medium">{h}</th>)}</tr></thead>
+        <table className="w-full text-sm tabular-nums">
+          <thead><tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">{["Grant","Date","Amount","Notes",""].map((h) => <th key={h} className={thc(h)}>{h}</th>)}</tr></thead>
           <tbody>
             {[...D.inflows].sort((a,b) => a.date > b.date ? 1 : -1).map((i) => {
               const g = D.grants.find((g) => g.id === i.grantId);
@@ -1691,7 +1696,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
                 <tr key={i.id} className="border-b border-gray-50">
                   <td className="py-2 pr-3"><Badge c="blue">{g?g.code:"?"}</Badge></td>
                   <td className="py-2 pr-3 text-gray-600">{i.date}</td>
-                  <td className="py-2 pr-3 font-medium text-green-700">{f$(i.amount)}</td>
+                  <td className="py-2 pr-6 font-medium text-green-700 text-right">{f$(i.amount)}</td>
                   <td className="py-2 pr-3 text-xs text-gray-400">{i.notes}</td>
                   <td className="py-2 whitespace-nowrap">
                     <Btn onClick={() => setInfForm({...i})} v="ghost" sm>Edit</Btn>
@@ -1927,8 +1932,8 @@ function People({ data, setData }) {
           </div>
         )}
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-xs text-gray-400 uppercase border-b border-gray-100">{["Active","Name","Role","Status","Yr","Start","Base/mo","Grant charge/mo","Allocations","Fellowship",""].map((h) => <th key={h} className="py-2 pr-3 text-left font-medium whitespace-nowrap" title={h==="IDC" ? "Indirect costs (overhead): the rate your institution charges on eligible direct costs. Capital grants are often exempt. Operating grants are typically 20 to 60%." : undefined}>{h}{h==="IDC" && <span className="ml-1 normal-case text-gray-300 cursor-help">ⓘ</span>}</th>)}</tr></thead>
+          <table className="w-full text-sm tabular-nums">
+            <thead><tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">{["Active","Name","Role","Status","Yr","Start","Base/mo","Grant charge/mo","Allocations","Fellowship",""].map((h) => <th key={h} className={thc(h, "whitespace-nowrap")} title={h==="IDC" ? "Indirect costs (overhead): the rate your institution charges on eligible direct costs. Capital grants are often exempt. Operating grants are typically 20 to 60%." : undefined}>{h}{h==="IDC" && <span className="ml-1 normal-case text-gray-300 cursor-help">ⓘ</span>}</th>)}</tr></thead>
             <tbody>
               {D.people.map((p) => {
                 const y = yrs(p.startDate, new Date());
@@ -1954,7 +1959,7 @@ function People({ data, setData }) {
                     <td className="py-2 pr-3"><Badge c={p.role==="Postdoc"?"blue":p.role==="Research Staff"?"gray":"green"}>{p.role}</Badge></td>
                     <td className={"py-2 pr-3 text-sm font-medium " + (late?"text-red-600":"text-gray-600")}>{yrStr}</td>
                     <td className="py-2 pr-3 text-xs text-gray-500">{p.startDate}</td>
-                    <td className="py-2 pr-3 font-medium">{f$(p.baseMonthly)}</td>
+                    <td className="py-2 pr-6 font-medium text-right">{f$(p.baseMonthly)}</td>
                     <td className="py-2 pr-3">
                       {["PhD Student","MSc Student"].includes(p.role)
                         ? <Badge c={p.studentStatus==="International"?"amber":"blue"}>{p.studentStatus||"Domestic"}</Badge>
@@ -2136,16 +2141,16 @@ function Research({ data, setData }) {
           {monthFilter && <Btn onClick={() => setMonthFilter("")} v="secondary" sm>Clear month</Btn>}
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-xs text-gray-400 uppercase border-b border-gray-100">{["Category","Grant","Monthly/mo","Esc.","Active period","Period total","Notes",""].map((h) => <th key={h} className="py-2 pr-3 text-left font-medium">{h}</th>)}</tr></thead>
+          <table className="w-full text-sm tabular-nums">
+            <thead><tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">{["Category","Grant","Monthly/mo","Esc.","Active period","Period total","Notes",""].map((h) => <th key={h} className={thc(h)}>{h}</th>)}</tr></thead>
             <tbody>
               {filtered.map((r) => {
                 const g = D.grants.find((g) => g.id===r.grantId);
                 return (
                   <tr key={r.id} className="border-b border-gray-50">
-                    <td className="py-2 pr-3 font-medium text-green-800">{r.category}</td>
+                    <td className="py-2 pr-3 font-medium text-green-800 whitespace-nowrap">{r.category}</td>
                     <td className="py-2 pr-3"><Badge c="blue">{g?g.code:"—"}</Badge></td>
-                    <td className="py-2 pr-3 font-medium">{f$(r.monthlyBase)}</td>
+                    <td className="py-2 pr-6 font-medium text-right">{f$(r.monthlyBase)}</td>
                     <td className={"py-2 pr-3 text-xs " + (+r.escalation>0?"text-amber-700 font-medium":"text-gray-400")}>{+r.escalation>0?fp(r.escalation):"—"}</td>
                     <td className="py-2 pr-3 text-xs text-gray-500">
                       {r.from || r.to
@@ -2416,9 +2421,9 @@ function FellowshipRegistry({ data, setData }) {
         <div className="text-center py-6 text-gray-400 text-sm">No fellowships defined yet. Add common ones like NSERC CGS-D, Vanier, CIHR, Banting.</div>
       )}
       {D.fellowships.length > 0 && (
-        <table className="w-full text-sm">
-          <thead><tr className="text-xs text-gray-400 uppercase border-b border-gray-100">
-            {["Name","Stipend/mo","Duration","Tuition coverage","Notes",""].map((h) => <th key={h} className="py-2 pr-3 text-left font-medium">{h}</th>)}
+        <table className="w-full text-sm tabular-nums">
+          <thead><tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">
+            {["Name","Stipend/mo","Duration","Tuition coverage","Notes",""].map((h) => <th key={h} className={thc(h)}>{h}</th>)}
           </tr></thead>
           <tbody>
             {D.fellowships.map((f) => (
