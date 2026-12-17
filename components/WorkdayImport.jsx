@@ -164,6 +164,10 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
       });
       next.research = kept.concat(rows);
       next.wdMap = finalMap;
+      // Keep the Workday salary total for each imported grant and month, for the quarterly report's check.
+      const pay = Object.assign({}, (prev.wdPayroll && typeof prev.wdPayroll === "object") ? prev.wdPayroll : {});
+      chosen.forEach(function (b) { pay[b.grantId + "|" + b.ym] = Math.round((b.payroll || 0) * 100) / 100; });
+      next.wdPayroll = pay;
       next.wdImports = (Array.isArray(prev.wdImports) ? prev.wdImports : []).concat([entry]).slice(-50);
       return next;
     });
