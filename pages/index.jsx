@@ -420,6 +420,22 @@ function Btn({ onClick, children, v = "primary", sm = false, disabled = false })
   const s = { primary:"bg-blue-700 text-white hover:bg-blue-800", secondary:"bg-gray-100 text-gray-700 hover:bg-gray-200", danger:"text-red-600 hover:bg-red-50", ghost:"text-blue-600 hover:bg-blue-50", green:"bg-green-700 text-white hover:bg-green-800" };
   return <button className={`${base} ${s[v]||s.primary}`} onClick={onClick} disabled={disabled}>{children}</button>;
 }
+// Row delete in two steps: a quiet "more" button first, then a clear Yes / No.
+// Stops a single stray click next to Edit from removing a row.
+function RowDelete({ onDelete, what }) {
+  const [ask, setAsk] = useState(false);
+  if (!ask) {
+    return <button title={"More: delete " + (what || "this row")} aria-label={"Delete " + (what || "this row")} onClick={() => setAsk(true)}
+      className="px-2 py-1 text-sm leading-none text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-md align-middle">⋯</button>;
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-xs align-middle ml-1">
+      <span className="text-gray-600">Delete?</span>
+      <button onClick={() => { setAsk(false); onDelete(); }} className="px-2 py-1 rounded-md bg-red-600 text-white hover:bg-red-700">Yes</button>
+      <button onClick={() => setAsk(false)} className="px-2 py-1 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200">No</button>
+    </span>
+  );
+}
 function FL({ label, children }) {
   return <div><label className="block text-xs text-gray-500 mb-1">{label}</label>{children}</div>;
 }
@@ -577,29 +593,42 @@ function PerGrantTooltip({ active: a, payload, label, fc, gi, data, grantId }) {
     </div>
   );
 }
-function SyncBar({ state, meta, onSync, onSave, saveError }) {
-  const dot = state==="saved"?"bg-green-400":state==="saving"?"bg-yellow-400 animate-pulse":state==="unsaved"?"bg-orange-400":"bg-red-400";
-  const msg = state==="saved"&&meta
-    ? "Saved to cloud by " + meta.savedBy + " at " + new Date(meta.savedAt).toLocaleTimeString()
-    : state==="saving" ? "Saving to cloud..."
-    : state==="unsaved" ? "Unsaved changes — will auto-save in 2s"
-    : "SAVE FAILED — data is only in this browser";
+function SyncStatus({ state, meta, onSync, onSave }) {
+  const dot = state==="saved"?"bg-green-400":state==="saving"?"bg-yellow-400 animate-pulse":state==="unsaved"?"bg-orange-400":state==="error"?"bg-red-400":"bg-gray-300 animate-pulse";
+  const time = meta && meta.savedAt ? new Date(meta.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  const msg = state==="saved" ? "Saved" + (time ? " " + time : "")
+    : state==="saving" ? "Saving..."
+    : state==="unsaved" ? "Unsaved changes"
+    : state==="error" ? "Save failed"
+    : "Loading...";
+  const tip = state==="saved" && meta ? "Saved to cloud by " + meta.savedBy + " at " + new Date(meta.savedAt).toLocaleString() : state==="unsaved" ? "Saves on its own in a couple of seconds" : "";
+  return (
+    <div className="flex items-center justify-end gap-3 text-xs mt-1" style={{color:"rgba(255,255,255,0.8)"}}>
+      <span className="inline-flex items-center gap-1.5" title={tip}><span className={"w-2 h-2 rounded-full flex-shrink-0 " + dot} />{msg}</span>
+      <button onClick={onSave} disabled={state==="saving"} className="underline hover:text-white disabled:opacity-50">Save now</button>
+      <button onClick={onSync} className="underline hover:text-white">Refresh from cloud</button>
+    </div>
+  );
+}
+// Shown only when a save has failed, so it cannot be missed.
+function SyncBar({ state, onSync, onSave, saveError }) {
+  if (state !== "error") return null;
   return (
     <div>
-      <div className={"px-5 py-2 flex items-center justify-between gap-4 text-xs flex-wrap " + (state==="error"?"bg-red-700 text-white":"")} style={state!=="error" ? {background:"rgba(0,0,0,0.25)", backdropFilter:"blur(4px)", color:"rgba(255,255,255,0.75)"} : {}}>
+      <div className="px-5 py-2 flex items-center justify-between gap-4 text-xs flex-wrap bg-red-700 text-white">
         <div className="flex items-center gap-3">
-          <span className={"w-2 h-2 rounded-full flex-shrink-0 " + dot} />
-          <span className="font-medium">{msg}</span>
-          {state==="error" && <span className="opacity-80">— Check Upstash env vars in Vercel Settings</span>}
+          <span className="w-2 h-2 rounded-full flex-shrink-0 bg-red-300" />
+          <span className="font-medium">SAVE FAILED: data is only in this browser</span>
+          <span className="opacity-80">Check the Upstash settings in Vercel</span>
         </div>
         <div className="flex gap-2">
           <Btn onClick={onSync} v="secondary" sm>Refresh from cloud</Btn>
-          <Btn onClick={onSave} v="green" sm disabled={state==="saving"}>Save now</Btn>
+          <Btn onClick={onSave} v="green" sm>Save now</Btn>
         </div>
       </div>
-      {state==="error" && saveError && (
+      {saveError && (
         <div className="bg-red-50 border-b border-red-200 px-5 py-2 text-xs text-red-700">
-          <strong>Error detail:</strong> {saveError} — Your data is safe in this browser tab but will be lost if you close it or someone else opens the app.
+          <strong>Error detail:</strong> {saveError}. Your data is safe in this browser tab but will be lost if you close it or someone else opens the app.
         </div>
       )}
     </div>
@@ -1452,7 +1481,7 @@ function ActualsPanel({ grantId, data, fc, setData, onClose }) {
   );
 }
 
-function Grants({ data, setData, fc }) {
+function Grants({ data, setData, fc, onImportRpb }) {
   const D = safe(data);
   const [form, setForm] = useState(null);
   const [infForm, setInfForm] = useState(null);
@@ -1487,7 +1516,6 @@ function Grants({ data, setData, fc }) {
     });
   }
   function deleteGrant(id) {
-    if (!window.confirm("Delete this grant and all linked data?")) return;
     setData(function(prev) {
       var s = safe(prev);
       s.grants = s.grants.filter(function(g) { return g.id !== id; });
@@ -1502,11 +1530,8 @@ function Grants({ data, setData, fc }) {
 
   return (
     <div className="space-y-4">
-      <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800">
-        <strong>IDC (Overhead):</strong> Rate your institution charges on eligible direct costs. Capital grants often exempt. Operating grants typically 20–60%.
-      </div>
       <Card>
-        <SH title="Grants registry" action={<Btn onClick={() => setForm({...BG})}>+ Add grant</Btn>} />
+        <SH title="Grants registry" action={<div className="flex gap-2">{onImportRpb && <Btn onClick={onImportRpb} v="secondary">Import RPB</Btn>}<Btn onClick={() => setForm({...BG})}>+ Add grant</Btn></div>} />
         {expandedGrant && (() => {
           const g = D.grants.find((g) => g.id === expandedGrant);
           if (!g) return null;
@@ -1605,7 +1630,7 @@ function Grants({ data, setData, fc }) {
         )}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-xs text-gray-400 uppercase border-b border-gray-100">{["Active","Code","Funder","Type","Dates","Starting balance","Total inflows","IDC","Notes",""].map((h) => <th key={h} className="py-2 pr-3 text-left font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
+            <thead><tr className="text-xs text-gray-400 uppercase border-b border-gray-100">{["Active","Code","Funder","Type","Dates","Starting balance","Total inflows","IDC","Notes",""].map((h) => <th key={h} className="py-2 pr-3 text-left font-medium whitespace-nowrap" title={h==="IDC" ? "Indirect costs (overhead): the rate your institution charges on eligible direct costs. Capital grants are often exempt. Operating grants are typically 20 to 60%." : undefined}>{h}{h==="IDC" && <span className="ml-1 normal-case text-gray-300 cursor-help">ⓘ</span>}</th>)}</tr></thead>
             <tbody>
               {D.grants.map((g) => (
                 <tr key={g.id} className={"border-b border-gray-50 " + (!g.active?"opacity-50":"")}>
@@ -1634,7 +1659,7 @@ function Grants({ data, setData, fc }) {
                     <Btn onClick={() => setExpandedGrant(expandedGrant===g.id?null:g.id)} v="secondary" sm>{expandedGrant===g.id?"▲ Hide":"▼ FY"}</Btn>
                     <Btn onClick={() => setActualsGrant(actualsGrant===g.id?null:g.id)} v="secondary" sm>{actualsGrant===g.id?"▲ Actuals":"▼ Actuals"}</Btn>
                     <Btn onClick={() => setForm({...g})} v="ghost" sm>Edit</Btn>
-                    <Btn onClick={() => deleteGrant(g.id)} v="danger" sm>Del</Btn>
+                    <RowDelete onDelete={() => deleteGrant(g.id)} what="this grant" />
                   </td>
                 </tr>
               ))}
@@ -1670,7 +1695,7 @@ function Grants({ data, setData, fc }) {
                   <td className="py-2 pr-3 text-xs text-gray-400">{i.notes}</td>
                   <td className="py-2 whitespace-nowrap">
                     <Btn onClick={() => setInfForm({...i})} v="ghost" sm>Edit</Btn>
-                    <Btn onClick={() => deleteInflow(i.id)} v="danger" sm>Del</Btn>
+                    <RowDelete onDelete={() => deleteInflow(i.id)} what="this inflow" />
                   </td>
                 </tr>
               );
@@ -1903,7 +1928,7 @@ function People({ data, setData }) {
         )}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-xs text-gray-400 uppercase border-b border-gray-100">{["Active","Name","Role","Status","Yr","Start","Base/mo","Grant charge/mo","Allocations","Fellowship",""].map((h) => <th key={h} className="py-2 pr-3 text-left font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
+            <thead><tr className="text-xs text-gray-400 uppercase border-b border-gray-100">{["Active","Name","Role","Status","Yr","Start","Base/mo","Grant charge/mo","Allocations","Fellowship",""].map((h) => <th key={h} className="py-2 pr-3 text-left font-medium whitespace-nowrap" title={h==="IDC" ? "Indirect costs (overhead): the rate your institution charges on eligible direct costs. Capital grants are often exempt. Operating grants are typically 20 to 60%." : undefined}>{h}{h==="IDC" && <span className="ml-1 normal-case text-gray-300 cursor-help">ⓘ</span>}</th>)}</tr></thead>
             <tbody>
               {D.people.map((p) => {
                 const y = yrs(p.startDate, new Date());
@@ -1976,7 +2001,7 @@ function People({ data, setData }) {
                     <td className="py-2 pr-3 text-xs text-gray-500">{p.fellowship||"—"}</td>
                     <td className="py-2 whitespace-nowrap">
                       <Btn onClick={() => setForm({...p})} v="ghost" sm>Edit</Btn>
-                      <Btn onClick={() => deletePerson(p.id)} v="danger" sm>Del</Btn>
+                      <RowDelete onDelete={() => deletePerson(p.id)} what="this person" />
                     </td>
                   </tr>
                 );
@@ -2135,7 +2160,7 @@ function Research({ data, setData }) {
                     <td className="py-2 pr-3 text-xs text-gray-400">{r.notes}</td>
                     <td className="py-2 whitespace-nowrap">
                       <Btn onClick={() => setForm({...r})} v="ghost" sm>Edit</Btn>
-                      <Btn onClick={() => deleteResearch(r.id)} v="danger" sm>Del</Btn>
+                      <RowDelete onDelete={() => deleteResearch(r.id)} what="this research line" />
                     </td>
                   </tr>
                 );
@@ -2342,7 +2367,6 @@ function FellowshipRegistry({ data, setData }) {
     setForm(null);
   }
   function deleteFellowship(id) {
-    if (!window.confirm("Delete this fellowship type?")) return;
     setData(function(prev) { var s=safe(prev); s.fellowships=s.fellowships.filter(function(f){return f.id!==id;}); return s; });
   }
 
@@ -2410,7 +2434,7 @@ function FellowshipRegistry({ data, setData }) {
                 <td className="py-2 pr-3 text-xs text-gray-400">{f.notes}</td>
                 <td className="py-2 whitespace-nowrap">
                   <Btn onClick={() => setForm({...f})} v="ghost" sm>Edit</Btn>
-                  <Btn onClick={() => deleteFellowship(f.id)} v="danger" sm>Del</Btn>
+                  <RowDelete onDelete={() => deleteFellowship(f.id)} what="this fellowship" />
                 </td>
               </tr>
             ))}
@@ -2533,6 +2557,7 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [syncState, setSyncState] = useState("loading");
   const [fcMonths, setFcMonths] = useState(FCN_DEFAULT);
+  const [rpbOpen, setRpbOpen] = useState(false);
   const [syncMeta, setSyncMeta] = useState(null);
   const [saveError, setSaveError] = useState(null);
   const [userName, setUserName] = useState("");
@@ -2622,6 +2647,7 @@ export default function Home() {
   const D = safe(data);
   const ag = D.grants.filter((g) => g && g.active);
   const total = ag.reduce((s, g) => s + (+g.totalAward || 0), 0);
+  const TOOL_TABS = ["workday","report","settings"];
   const TABS = [["dashboard","Dashboard"],["grants","Grants"],["people","People"],["research","Research"],["students","Lab Members"],["workday","Workday import"],["report","Quarterly report"],["settings","Settings"]];
 
   // What the system holds for one grant in one month, for the Workday comparison.
@@ -2672,35 +2698,46 @@ export default function Home() {
         <div className="text-white" style={{background: HEADER_COLOR}}>
           <div className="px-5 pt-4">
             <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div className="font-medium text-base">{LAB_NAME} — {LAB_SUBTITLE}</div>
-              {me && (
-                <div className="flex items-center gap-3 text-xs" style={{color:"rgba(255,255,255,0.8)"}}>
-                  <span>Signed in as {me.name}</span>
-                  <a href="/account" className="underline hover:text-white">Account</a>
-                  <button onClick={handleSignOut} className="underline hover:text-white">Sign out</button>
-                </div>
-              )}
+              <div className="font-medium text-base">{LAB_NAME}: {LAB_SUBTITLE}</div>
+              <div>
+                {me && (
+                  <div className="flex items-center justify-end gap-3 text-xs" style={{color:"rgba(255,255,255,0.8)"}}>
+                    <span>Signed in as {me.name}</span>
+                    <a href="/account" className="underline hover:text-white">Account</a>
+                    <button onClick={handleSignOut} className="underline hover:text-white">Sign out</button>
+                  </div>
+                )}
+                <SyncStatus state={syncState} meta={syncMeta} onSync={loadFromServer} onSave={saveToServer} />
+              </div>
             </div>
             <div className="text-blue-300 text-xs mt-1">{ag.length} active grant{ag.length!==1?"s":""} · {D.people.filter((p) => p.active).length} lab members · {f$(total)} total portfolio</div>
           </div>
           <div className="flex gap-0.5 px-4 pt-3 overflow-x-auto">
-            {TABS.map(([k,l]) => (
+            {TABS.filter(([k]) => !TOOL_TABS.includes(k)).map(([k,l]) => (
               <button key={k} onClick={() => setTab(k)}
-                style={tab!==k ? {color:"rgba(255,255,255,0.75)"} : {}}
+                style={tab!==k ? {color:"rgba(255,255,255,0.8)"} : {}}
                 className={"px-4 py-2 text-sm rounded-t-md transition-colors whitespace-nowrap " + (tab===k?"bg-gray-50 text-blue-900 font-medium":"hover:bg-black/10")}>{l}</button>
             ))}
+            <div className="flex-1 min-w-[16px]" />
+            <span className="self-center text-[10px] uppercase tracking-wider pr-1 whitespace-nowrap" style={{color:"rgba(255,255,255,0.45)"}}>Tools</span>
+            {TABS.filter(([k]) => TOOL_TABS.includes(k)).map(([k,l]) => (
+              <button key={k} onClick={() => setTab(k)}
+                style={tab!==k ? {color:"rgba(255,255,255,0.65)"} : {}}
+                className={"px-3 py-2 text-xs rounded-t-md transition-colors whitespace-nowrap " + (tab===k?"bg-gray-50 text-blue-900 font-medium":"hover:bg-black/10")}>{l}</button>
+            ))}
             <a href="/procurement?from=dashboard"
-              style={{color:"rgba(255,255,255,0.6)"}}
-              className="px-4 py-2 text-sm rounded-t-md transition-colors whitespace-nowrap hover:bg-black/10 border-l border-white/10 ml-1">
+              style={{color:"rgba(255,255,255,0.65)"}}
+              className="px-3 py-2 text-xs rounded-t-md transition-colors whitespace-nowrap hover:bg-black/10">
               Procurement ↗
             </a>
           </div>
         </div>
-        <SyncBar state={syncState} meta={syncMeta} onSync={loadFromServer} onSave={saveToServer} saveError={saveError} />
+        <SyncBar state={syncState} onSync={loadFromServer} onSave={saveToServer} saveError={saveError} />
         <div className="p-4">
           {tab==="dashboard" && <Dashboard data={data} fc={fc} fcMonths={fcMonths} setFcMonths={setFcMonths} />}
-          {tab==="grants"    && <RpbImport data={D} setData={setData} fc0={FC0} makeId={uid} userName={userName} onBackup={backupJson} />}
-          {tab==="grants"    && <Grants    data={data} setData={setData} fc={fc} />}
+          {tab==="grants"    && rpbOpen && <RpbImport part="import" onClose={() => setRpbOpen(false)} data={D} setData={setData} fc0={FC0} makeId={uid} userName={userName} onBackup={backupJson} />}
+          {tab==="grants"    && <Grants    data={data} setData={setData} fc={fc} onImportRpb={() => { setRpbOpen(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
+          {tab==="grants"    && <RpbImport part="onfile" data={D} setData={setData} fc0={FC0} makeId={uid} userName={userName} onBackup={backupJson} />}
           {tab==="people"    && <People    data={data} setData={setData} />}
           {tab==="research"  && <Research  data={data} setData={setData} />}
           {tab==="students"  && <Students  data={data} />}
