@@ -43,20 +43,26 @@ async function pdfText(file) {
   return out;
 }
 
-function certLines(reviews, today) {
+// Certificates as printed on the RPB. When a number is in the Certificates list in
+// Settings, that list's expiry date is used, because it is kept current.
+function certLines(reviews, today, list) {
   const names = { human: "Human ethics", animal: "Animal care", biosafety: "Biosafety" };
+  const current = {};
+  (list || []).forEach(function (c) { if (c && c.number) current[String(c.number).trim().toUpperCase()] = c; });
   const out = [];
   Object.keys(names).forEach(function (k) {
     const r = reviews && reviews[k];
     if (!r || !r.required) return;
-    const expired = r.expires && r.expires < today;
-    out.push({ key: k, text: names[k] + (r.certificate ? " " + r.certificate : "") + (r.expires ? (expired ? ", expired " : ", expires ") + r.expires : ", no expiry shown"), expired: !!expired });
+    const hit = r.certificate ? current[String(r.certificate).trim().toUpperCase()] : null;
+    const expires = hit && hit.expires ? hit.expires : r.expires;
+    const expired = expires && expires < today;
+    out.push({ key: k, text: names[k] + (r.certificate ? " " + r.certificate : "") + (expires ? (expired ? ", expired " : ", expires ") + expires : ", no expiry shown") + (hit && hit.expires ? " (from Settings)" : ""), expired: !!expired });
   });
   return out;
 }
 
-function RpbFacts({ r, today }) {
-  const certs = certLines(r.reviews, today);
+function RpbFacts({ r, today, list }) {
+  const certs = certLines(r.reviews, today, list);
   return (
     <div className="space-y-3">
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
@@ -233,7 +239,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
         <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-4">
           <div className={CARD_TITLE + ""}>What the RPB says</div>
           {rpb.warnings.length > 0 && <Box tone="warn">Please check: {rpb.warnings.join(" ")}</Box>}
-          <RpbFacts r={rpb} today={today} />
+          <RpbFacts r={rpb} today={today} list={data.certificates} />
 
           {plan.mode === "new" ? (
             <div className="space-y-3 border-t border-gray-200 pt-4">
@@ -323,7 +329,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
             <thead><tr><th className={th}>Grant</th><th className={th}>RPB</th><th className={th}>Funds can be used until</th><th className={th}>Rate</th><th className={thR}>Budget total</th><th className={th + " pl-3"}>Certificates</th><th className={th}></th></tr></thead>
             <tbody>
               {onFile.map(function (g) {
-                const certs = certLines(g.rpb.reviews, today);
+                const certs = certLines(g.rpb.reviews, today, data.certificates);
                 return [
                   <tr key={g.id}>
                     <td className={td + " font-medium whitespace-nowrap"}>{g.code}</td>
@@ -336,7 +342,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
                   </tr>,
                   open[g.id] ? (
                     <tr key={g.id + "-d"}><td colSpan={7} className="py-3 px-3 bg-gray-50 border-b border-gray-200">
-                      <RpbFacts r={g.rpb} today={today} />
+                      <RpbFacts r={g.rpb} today={today} list={data.certificates} />
                       <div className="text-[11px] text-gray-500 mt-3">
                         Read from {g.rpb.fileName || "the RPB"} on {String(g.rpb.importedAt || "").slice(0, 10)}{g.rpb.importedBy ? " by " + g.rpb.importedBy : ""}.
                         {Array.isArray(g.rpbHistory) && g.rpbHistory.length > 1 ? " Earlier RPBs: " + g.rpbHistory.slice(0, -1).map(function (h) { return h.date + " (" + h.batch + (h.total != null ? ", total " + money(h.total) : "") + ")"; }).join("; ") + "." : ""}
@@ -347,7 +353,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
               })}
             </tbody>
           </table>
-          <div className="text-[11px] text-gray-500 mt-2">Certificate dates are as printed on the RPB. A certificate may have been renewed since.</div></>}
+          <div className="text-[11px] text-gray-500 mt-2">Certificate dates are as printed on the RPB unless the number is in the Certificates list in Settings, which is used when it is.</div></>}
         </div>
       )}
     </div>

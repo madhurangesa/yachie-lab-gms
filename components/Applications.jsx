@@ -1,0 +1,446 @@
+/**
+ * Lab GMS — grant applications
+ * components/Applications.jsx
+ *
+ * Two views:
+ *   Applications      planned grants: people, costs, budget, Excel export
+ *   Funding programs  one card per program with its rules (the "aggregator")
+ *
+ * A planned application never touches real grant balances.
+ */
+import { useMemo, useState } from "react";
+import { dollars, TH, TH_R, TD, TD_R, CARD_TITLE, SUB_TITLE } from "./ui";
+import { STARTER_PROGRAMS, SPONSOR_TYPES, sponsorLabel, programStale, calcBudget, checkBudget, blankApplication, yearsOf } from "../lib/budget";
+import { buildBudgetWorkbook } from "../lib/budget-xlsx";
+import { certTypeLabel, certState } from "./RpifSettings";
+
+const inp = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white w-full";
+const inb = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white"; // same box without a set width
+const lab = "text-xs text-gray-600";
+const btn = "font-medium rounded-md px-4 py-2 text-sm bg-blue-700 text-white hover:bg-blue-800";
+const btn2 = "font-medium rounded-md px-4 py-2 text-sm bg-gray-100 text-gray-700 hover:bg-gray-200";
+const btnS = "font-medium rounded-md px-3 py-1 text-xs bg-gray-100 text-gray-700 hover:bg-gray-200";
+const STATUSES = [["draft", "Draft"], ["submitted", "Submitted"], ["awarded", "Awarded"], ["declined", "Declined"]];
+
+function AskDelete({ onDelete, what }) {
+  const [ask, setAsk] = useState(false);
+  if (!ask) return <button title={"More: delete " + what} aria-label={"Delete " + what} onClick={() => setAsk(true)} className="px-2 py-1 text-sm leading-none text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-md align-middle">⋯</button>;
+  return (
+    <span className="inline-flex items-center gap-1 text-xs align-middle">
+      <span className="text-gray-600">Delete?</span>
+      <button onClick={() => { setAsk(false); onDelete(); }} className="px-2 py-1 rounded-md bg-red-600 text-white hover:bg-red-700">Yes</button>
+      <button onClick={() => setAsk(false)} className="px-2 py-1 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200">No</button>
+    </span>
+  );
+}
+function Note({ level, children }) {
+  const tones = { bad: "bg-red-50 border-red-200 text-red-700", warn: "bg-amber-50 border-amber-200 text-amber-800", info: "bg-blue-50 border-blue-200 text-blue-800" };
+  return <div className={"border rounded-md px-3 py-1.5 text-sm " + (tones[level] || tones.info)}>{children}</div>;
+}
+function pctText(v) { return (Math.round((parseFloat(v) || 0) * 10000) / 100) + "%"; }
+
+/* ------------------------------------------------------------------ */
+/* Funding programs                                                     */
+/* ------------------------------------------------------------------ */
+function ProgramForm({ p, cats, onChange, onDone }) {
+  const set = function (k, v) { onChange(Object.assign({}, p, { [k]: v })); };
+  const bad = p.ineligibleCats || [];
+  return (
+    <div className="border border-blue-200 rounded-lg p-4 bg-blue-50/40 space-y-3">
+      <div className="grid gap-3 md:grid-cols-4">
+        <label className={lab + " md:col-span-2"}>Card name<input className={inp} value={p.name || ""} onChange={(e) => set("name", e.target.value)} /></label>
+        <label className={lab}>Funder<input className={inp} value={p.funder || ""} onChange={(e) => set("funder", e.target.value)} /></label>
+        <label className={lab}>Program<input className={inp} value={p.program || ""} onChange={(e) => set("program", e.target.value)} /></label>
+        <label className={lab}>Sponsor type (RPIF budget row)
+          <select className={inp} value={p.sponsorType || ""} onChange={(e) => set("sponsorType", e.target.value)}>
+            <option value="">Choose...</option>{SPONSOR_TYPES.map(function (s) { return <option key={s[0]} value={s[0]}>{s[1]}</option>; })}
+          </select>
+        </label>
+        <label className={lab}>Indirect costs
+          <select className={inp} value={p.idcMode || "none"} onChange={(e) => set("idcMode", e.target.value)}>
+            <option value="none">None added</option><option value="separate">Added as its own line</option>
+          </select>
+        </label>
+        <label className={lab}>Indirect rate (% of direct costs)
+          <input type="number" className={inp} disabled={p.idcMode !== "separate"} value={p.idcMode === "separate" ? Math.round((parseFloat(p.idcRate) || 0) * 10000) / 100 : ""} onChange={(e) => set("idcRate", (parseFloat(e.target.value) || 0) / 100)} />
+        </label>
+        <label className={lab}>Maximum length (months)<input type="number" className={inp} value={p.maxMonths || ""} onChange={(e) => set("maxMonths", e.target.value)} /></label>
+        <label className={lab}>Maximum total ($)<input type="number" className={inp} value={p.maxTotal || ""} onChange={(e) => set("maxTotal", e.target.value)} /></label>
+        <label className={lab}>Maximum direct costs per year ($)<input type="number" className={inp} value={p.maxDirectPerYear || ""} onChange={(e) => set("maxDirectPerYear", e.target.value)} /></label>
+        <label className={lab}>Source link<input className={inp} value={p.sourceUrl || ""} onChange={(e) => set("sourceUrl", e.target.value)} /></label>
+        <label className={lab}>Last checked<input type="date" className={inp} value={p.checkedOn || ""} onChange={(e) => set("checkedOn", e.target.value)} /></label>
+      </div>
+      <label className={lab + " block"}>Rules and notes
+        <textarea rows={3} className={inp} value={p.rules || ""} onChange={(e) => set("rules", e.target.value)} />
+      </label>
+      <div>
+        <div className={lab + " mb-1"}>Cost categories that are not eligible on this program (a budget using one gets a warning)</div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {cats.map(function (c) {
+            const on = bad.indexOf(c) >= 0;
+            return <label key={c} className="text-xs text-gray-700 inline-flex items-center gap-1"><input type="checkbox" checked={on} onChange={(e) => set("ineligibleCats", e.target.checked ? bad.concat([c]) : bad.filter(function (x) { return x !== c; }))} />{c}</label>;
+          })}
+        </div>
+      </div>
+      <div className="flex gap-2"><button className={btn} onClick={onDone}>Done</button></div>
+    </div>
+  );
+}
+
+function Programs({ data, setData, makeId, cats, today }) {
+  const programs = Array.isArray(data.programs) ? data.programs : [];
+  const [editId, setEditId] = useState(null);
+  const haveKeys = {};
+  programs.forEach(function (p) { if (p.key) haveKeys[p.key] = true; });
+  const missing = STARTER_PROGRAMS.filter(function (s) { return !haveKeys[s.key]; });
+
+  function save(list) { setData(function (prev) { const next = Object.assign({}, prev); next.programs = typeof list === "function" ? list(Array.isArray(prev.programs) ? prev.programs : []) : list; return next; }); }
+  function addStarters() { save(function (cur) { return cur.concat(missing.map(function (s) { return Object.assign({}, s, { id: makeId(), starter: true }); })); }); }
+  function addBlank() {
+    const id = makeId();
+    save(function (cur) { return cur.concat([{ id: id, name: "New program", funder: "", program: "", sponsorType: "", idcRate: 0, idcMode: "none", maxTotal: "", maxDirectPerYear: "", maxMonths: "", ineligibleCats: [], rules: "", sourceUrl: "", checkedOn: "" }]); });
+    setEditId(id);
+  }
+  function update(p) { save(function (cur) { return cur.map(function (x) { return x.id === p.id ? p : x; }); }); }
+  function remove(id) { save(function (cur) { return cur.filter(function (x) { return x.id !== id; }); }); if (editId === id) setEditId(null); }
+  const usedBy = function (id) { return (data.applications || []).filter(function (a) { return a.programId === id; }).length; };
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-lg p-4">
+      <div className="flex items-center justify-between mb-1 flex-wrap gap-2">
+        <div className={CARD_TITLE}>Funding programs</div>
+        <div className="flex gap-2">
+          {missing.length > 0 && <button className={btn2} onClick={addStarters}>Add {missing.length} starter card{missing.length === 1 ? "" : "s"}</button>}
+          <button className={btn} onClick={addBlank}>+ Add program</button>
+        </div>
+      </div>
+      <p className="text-xs text-gray-500 mb-3">
+        One card per program you apply to, with its rules. Budgets use the card you pick. The cards are a checklist to speed you up: the sponsor's current guide always wins.
+        A card not checked for over a year is flagged.
+      </p>
+      {programs.length === 0 ? (
+        <div className="text-sm text-gray-500">No programs yet. Add the starter cards to begin, then check each one against the sponsor's guide.</div>
+      ) : (
+        <table className="w-full">
+          <thead><tr><th className={TH}>Program</th><th className={TH}>Sponsor type</th><th className={TH}>Indirect costs</th><th className={TH}>Limits</th><th className={TH}>Last checked</th><th className={TH}></th></tr></thead>
+          <tbody>
+            {programs.map(function (p) {
+              const stale = programStale(p, today);
+              const limits = [parseFloat(p.maxTotal) ? dollars(parseFloat(p.maxTotal)) + " total" : "", parseFloat(p.maxDirectPerYear) ? dollars(parseFloat(p.maxDirectPerYear)) + " direct a year" : "", parseFloat(p.maxMonths) ? parseFloat(p.maxMonths) + " months" : ""].filter(Boolean).join(", ");
+              return [
+                <tr key={p.id}>
+                  <td className={TD}><div className="font-medium">{p.name}</div><div className="text-xs text-gray-500">{p.funder}</div></td>
+                  <td className={TD}>{sponsorLabel(p.sponsorType)}</td>
+                  <td className={TD}>{p.idcMode === "separate" ? pctText(p.idcRate) + " of direct" : "None"}</td>
+                  <td className={TD + " text-xs"}>{limits || <span className="text-gray-400">None set</span>}</td>
+                  <td className={TD + " whitespace-nowrap text-xs " + (stale ? "text-amber-700 font-medium" : "text-gray-600")}>{p.checkedOn || "Never"}{stale ? " (check again)" : ""}</td>
+                  <td className={TD + " whitespace-nowrap text-right"}>
+                    <button className="text-xs text-blue-700 underline mr-2" onClick={() => setEditId(editId === p.id ? null : p.id)}>{editId === p.id ? "Close" : "Open"}</button>
+                    {usedBy(p.id) ? <span className="text-xs text-gray-400" title="Used by an application, so it cannot be deleted">in use</span> : <AskDelete what="this program card" onDelete={() => remove(p.id)} />}
+                  </td>
+                </tr>,
+                editId === p.id ? (
+                  <tr key={p.id + "-e"}><td colSpan={6} className="py-3">
+                    <ProgramForm p={p} cats={cats} onChange={update} onDone={() => setEditId(null)} />
+                    {p.sourceUrl && <div className="text-xs mt-2"><a className="text-blue-700 underline" href={p.sourceUrl} target="_blank" rel="noreferrer">Open the source page</a></div>}
+                  </td></tr>
+                ) : (
+                  p.rules ? <tr key={p.id + "-r"}><td colSpan={6} className="pb-3 pr-3 text-xs text-gray-600 border-b border-gray-100">{p.rules}</td></tr> : null
+                ),
+              ];
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* One application                                                      */
+/* ------------------------------------------------------------------ */
+function Editor({ app, data, setData, makeId, cats, userName, today, onBack }) {
+  const programs = Array.isArray(data.programs) ? data.programs : [];
+  const program = programs.find(function (p) { return p.id === app.programId; }) || null;
+  const calc = useMemo(function () { return calcBudget(app, program); }, [app, program]);
+  const checks = useMemo(function () { return checkBudget(app, program, calc, data, today); }, [app, program, calc, data, today]);
+  const N = calc.years.length;
+  const members = (data.people || []).filter(function (p) { return p && p.active !== false; });
+  const certs = Array.isArray(data.certificates) ? data.certificates : [];
+  const [pick, setPick] = useState("");
+
+  function upd(patch) {
+    setData(function (prev) {
+      const next = Object.assign({}, prev);
+      next.applications = (prev.applications || []).map(function (a) { return a.id === app.id ? Object.assign({}, a, typeof patch === "function" ? patch(a) : patch) : a; });
+      return next;
+    });
+  }
+  const updRow = function (key, id, patch) { upd(function (a) { return { [key]: (a[key] || []).map(function (r) { return r.id === id ? Object.assign({}, r, patch) : r; }) }; }); };
+  const delRow = function (key, id) { upd(function (a) { return { [key]: (a[key] || []).filter(function (r) { return r.id !== id; }) }; }); };
+
+  function addMember() {
+    const m = members.find(function (x) { return x.id === pick; });
+    if (!m) return;
+    const student = ["PhD Student", "MSc Student", "Undergraduate"].indexOf(m.role) >= 0;
+    upd(function (a) {
+      return { people: (a.people || []).concat([{ id: makeId(), personId: m.id, label: m.name, role: m.role || "", monthly: +m.baseMonthly || 0, benefits: !!m.benefits && !student, benefitsRate: +m.benefitsRate || 0.21, pct: 100, fromYear: 1, toYear: N }]) };
+    });
+    setPick("");
+  }
+  function addPlaceholder() {
+    upd(function (a) { return { people: (a.people || []).concat([{ id: makeId(), personId: "", label: "To be hired", role: "Postdoc", monthly: 0, benefits: true, benefitsRate: 0.21, pct: 100, fromYear: 1, toYear: N }]) }; });
+  }
+  function addCost() {
+    upd(function (a) { return { costs: (a.costs || []).concat([{ id: makeId(), category: cats[0] || "General", description: "", amounts: calc.years.map(function () { return ""; }) }]) }; });
+  }
+  function download() {
+    const bytes = buildBudgetWorkbook(app, program, calc, checks, { date: today, by: userName || "" });
+    const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Budget - " + (app.title || "Untitled application").replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) + ".xlsx";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+  const bad = checks.filter(function (c) { return c.level === "bad"; }).length;
+  const yearHead = calc.years.map(function (y) { return <th key={y.index} className={TH_R}>{y.label}{y.months < 12 ? " (" + y.months + " mo)" : ""}</th>; });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 flex-wrap">
+        <button className={btn2} onClick={onBack}>← All applications</button>
+        <span className="text-xs text-gray-500">Planned applications never change real grant balances. Changes save on their own.</span>
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-lg p-4">
+        <div className={CARD_TITLE + " mb-3"}>Application</div>
+        <div className="grid gap-3 md:grid-cols-4">
+          <label className={lab + " md:col-span-2"}>Title<input className={inp} value={app.title || ""} placeholder="Project title" onChange={(e) => upd({ title: e.target.value })} /></label>
+          <label className={lab}>Funding program
+            <select className={inp} value={app.programId || ""} onChange={(e) => upd({ programId: e.target.value })}>
+              <option value="">Choose...</option>{programs.map(function (p) { return <option key={p.id} value={p.id}>{p.name}</option>; })}
+            </select>
+          </label>
+          <label className={lab}>Status
+            <select className={inp} value={app.status || "draft"} onChange={(e) => upd({ status: e.target.value })}>{STATUSES.map(function (s) { return <option key={s[0]} value={s[0]}>{s[1]}</option>; })}</select>
+          </label>
+          <label className={lab}>Start month<input type="month" className={inp} value={app.start || ""} onChange={(e) => upd({ start: e.target.value })} /></label>
+          <label className={lab}>Length (months)<input type="number" min="1" className={inp} value={app.months} onChange={(e) => upd({ months: e.target.value })} /></label>
+          <label className={lab}>Sponsor deadline<input type="date" className={inp} value={app.deadline || ""} onChange={(e) => upd({ deadline: e.target.value })} /></label>
+          <label className={lab}>Annual salary increase (%)<input type="number" step="0.5" className={inp} value={app.increase} onChange={(e) => upd({ increase: e.target.value })} /></label>
+        </div>
+        {programs.length === 0 && <div className="mt-3"><Note level="warn">There are no funding programs yet. Add them under Funding programs so the rules can be applied.</Note></div>}
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-lg p-4">
+        <div className={CARD_TITLE + " mb-1"}>People</div>
+        <p className="text-xs text-gray-500 mb-2">Pick from Lab Members, or add a placeholder for someone to be hired. The monthly amount is copied in when you add a person, and you can change it here without changing Lab Members.</p>
+        <div className="flex items-center gap-2 flex-wrap mb-3">
+          <select className={inp + " max-w-xs"} value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Choose a lab member...</option>
+            {members.map(function (m) { return <option key={m.id} value={m.id}>{m.name} ({m.role})</option>; })}
+          </select>
+          <button className={btn} onClick={addMember} disabled={!pick} style={!pick ? { opacity: 0.5 } : {}}>Add</button>
+          <button className={btn2} onClick={addPlaceholder}>+ Placeholder</button>
+        </div>
+        {calc.people.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead><tr><th className={TH}>Name</th><th className={TH}>Role</th><th className={TH_R}>Monthly</th><th className={TH}>Benefits</th><th className={TH_R}>Effort %</th><th className={TH}>Years</th>{yearHead}<th className={TH_R}>Total</th><th className={TH}></th></tr></thead>
+              <tbody>
+                {calc.people.map(function (p) {
+                  return (
+                    <tr key={p.id}>
+                      <td className={TD}><input className={inp + " min-w-[150px]"} value={p.label || ""} onChange={(e) => updRow("people", p.id, { label: e.target.value })} />{!p.personId && <div className="text-[11px] text-gray-400">placeholder</div>}</td>
+                      <td className={TD}><input className={inp + " min-w-[110px]"} value={p.role || ""} onChange={(e) => updRow("people", p.id, { role: e.target.value })} /></td>
+                      <td className={TD}><input type="number" className={inb + " w-24 text-right"} value={p.monthly} onChange={(e) => updRow("people", p.id, { monthly: e.target.value })} /></td>
+                      <td className={TD + " whitespace-nowrap"}>
+                        <label className="inline-flex items-center gap-1 text-xs"><input type="checkbox" checked={!!p.benefits} onChange={(e) => updRow("people", p.id, { benefits: e.target.checked })} />
+                          {p.benefits ? <span><input type="number" className={inb + " w-16 inline-block"} value={Math.round((parseFloat(p.benefitsRate) || 0) * 10000) / 100} onChange={(e) => updRow("people", p.id, { benefitsRate: (parseFloat(e.target.value) || 0) / 100 })} /> %</span> : "none"}
+                        </label>
+                      </td>
+                      <td className={TD}><input type="number" className={inb + " w-16 text-right"} value={p.pct} onChange={(e) => updRow("people", p.id, { pct: e.target.value })} /></td>
+                      <td className={TD + " whitespace-nowrap text-xs"}>
+                        <input type="number" min="1" max={N} className={inb + " w-12 inline-block"} value={p.fromYear} onChange={(e) => updRow("people", p.id, { fromYear: e.target.value })} /> to <input type="number" min="1" max={N} className={inb + " w-12 inline-block"} value={p.toYear} onChange={(e) => updRow("people", p.id, { toYear: e.target.value })} />
+                      </td>
+                      {p.byYear.map(function (v, i) { return <td key={i} className={TD_R}>{v ? dollars(v) : ""}</td>; })}
+                      <td className={TD_R + " font-medium"}>{dollars(p.total)}</td>
+                      <td className={TD + " whitespace-nowrap"}><AskDelete what="this person from the application" onDelete={() => delRow("people", p.id)} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-lg p-4">
+        <div className="flex items-center justify-between mb-1">
+          <div className={CARD_TITLE}>Other costs</div>
+          <button className={btn} onClick={addCost}>+ Add cost</button>
+        </div>
+        <p className="text-xs text-gray-500 mb-2">Research supplies, lab services, animals, travel and so on, by year, using the same categories as the Research tab.</p>
+        {calc.costs.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead><tr><th className={TH}>Category</th><th className={TH}>Description</th>{yearHead}<th className={TH_R}>Total</th><th className={TH}></th></tr></thead>
+              <tbody>
+                {calc.costs.map(function (c) {
+                  const notOk = program && (program.ineligibleCats || []).indexOf(c.category) >= 0;
+                  return (
+                    <tr key={c.id}>
+                      <td className={TD}>
+                        <select className={inp + " min-w-[170px]" + (notOk ? " border-red-400" : "")} value={c.category} onChange={(e) => updRow("costs", c.id, { category: e.target.value })}>{cats.map(function (k) { return <option key={k}>{k}</option>; })}</select>
+                        {notOk && <div className="text-[11px] text-red-600">not eligible on this program</div>}
+                      </td>
+                      <td className={TD}><input className={inp + " min-w-[200px]"} value={c.description || ""} onChange={(e) => updRow("costs", c.id, { description: e.target.value })} /></td>
+                      {calc.years.map(function (y) {
+                        return <td key={y.index} className={TD}><input type="number" className={inb + " w-24 text-right ml-auto block"} value={(c.amounts || [])[y.index] === undefined ? "" : c.amounts[y.index]}
+                          onChange={(e) => { const a = (c.amounts || []).slice(); while (a.length < N) a.push(""); a[y.index] = e.target.value; updRow("costs", c.id, { amounts: a }); }} /></td>;
+                      })}
+                      <td className={TD_R + " font-medium"}>{dollars(c.total)}</td>
+                      <td className={TD + " whitespace-nowrap"}><AskDelete what="this cost line" onDelete={() => delRow("costs", c.id)} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-lg p-4">
+        <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
+          <div className={CARD_TITLE}>Budget</div>
+          <button className={btn} onClick={download}>Download budget (Excel)</button>
+        </div>
+        <table className="w-full">
+          <thead><tr><th className={TH}></th>{yearHead}<th className={TH_R}>Total</th></tr></thead>
+          <tbody>
+            <tr><td className={TD}>Personnel</td>{calc.personnel.map(function (v, i) { return <td key={i} className={TD_R}>{dollars(v)}</td>; })}<td className={TD_R}>{dollars(calc.sums.personnel)}</td></tr>
+            {calc.cats.map(function (cat) {
+              return <tr key={cat}><td className={TD}>{cat}</td>{calc.byCat[cat].map(function (v, i) { return <td key={i} className={TD_R}>{dollars(v)}</td>; })}<td className={TD_R}>{dollars(calc.byCat[cat].reduce(function (s, v) { return s + v; }, 0))}</td></tr>;
+            })}
+            <tr><td className={TD + " font-semibold"}>Total direct costs</td>{calc.direct.map(function (v, i) { return <td key={i} className={TD_R + " font-semibold"}>{dollars(v)}</td>; })}<td className={TD_R + " font-semibold"}>{dollars(calc.sums.direct)}</td></tr>
+            <tr><td className={TD}>Indirect costs{calc.rate ? " (" + pctText(calc.rate) + ")" : ""}</td>{calc.indirect.map(function (v, i) { return <td key={i} className={TD_R}>{dollars(v)}</td>; })}<td className={TD_R}>{dollars(calc.sums.indirect)}</td></tr>
+            <tr><td className={TD + " font-semibold"}>Total request</td>{calc.total.map(function (v, i) { return <td key={i} className={TD_R + " font-semibold"}>{dollars(v)}</td>; })}<td className={TD_R + " font-semibold"}>{dollars(calc.sums.total)}</td></tr>
+          </tbody>
+        </table>
+        <div className="text-xs text-gray-500 mt-2">The Excel file has the same numbers with live formulas, plus draft justification wording and the rules applied.</div>
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
+        <div className={CARD_TITLE}>Rules and checks{bad ? <span className="text-red-600 text-sm font-normal"> · {bad} over a limit</span> : ""}</div>
+        {program && (
+          <div className="text-xs text-gray-600">
+            <span className="font-medium">{program.name}:</span> {program.rules || "No notes on this card."}
+            {program.sourceUrl && <span> <a className="text-blue-700 underline" href={program.sourceUrl} target="_blank" rel="noreferrer">Source</a></span>}
+          </div>
+        )}
+        {checks.map(function (c, i) { return <Note key={i} level={c.level}>{c.text}</Note>; })}
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-lg p-4">
+        <div className={CARD_TITLE + " mb-1"}>Certificates for this project</div>
+        <p className="text-xs text-gray-500 mb-2">Tick the ones this project needs. They come from the Certificates list in Settings and will fill the RPIF.</p>
+        {certs.length === 0 ? <div className="text-sm text-gray-500">No certificates in Settings yet.</div> : (
+          <div className="space-y-1">
+            {certs.map(function (c) {
+              const on = (app.certIds || []).indexOf(c.id) >= 0;
+              const st = certState(c.expires, today);
+              return (
+                <label key={c.id} className="flex items-center gap-2 text-sm text-gray-800">
+                  <input type="checkbox" checked={on} onChange={(e) => upd(function (a) { const cur = a.certIds || []; return { certIds: e.target.checked ? cur.concat([c.id]) : cur.filter(function (x) { return x !== c.id; }) }; })} />
+                  <span>{certTypeLabel(c.type)} {c.number}{c.title ? ", " + c.title : ""}</span>
+                  {st && <span className={"text-xs " + (st === "expired" ? "text-red-600" : "text-amber-700")}>{st === "expired" ? "expired " + c.expires : "expires " + c.expires}</span>}
+                </label>
+              );
+            })}
+          </div>
+        )}
+        <label className={lab + " block mt-3"}>Notes<textarea rows={2} className={inp} value={app.notes || ""} onChange={(e) => upd({ notes: e.target.value })} /></label>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                 */
+/* ------------------------------------------------------------------ */
+export default function Applications({ data, setData, makeId, cats, userName }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [view, setView] = useState("apps");
+  const [openId, setOpenId] = useState(null);
+  const apps = Array.isArray(data.applications) ? data.applications : [];
+  const programs = Array.isArray(data.programs) ? data.programs : [];
+  const open = apps.find(function (a) { return a.id === openId; }) || null;
+
+  function addApp() {
+    const a = blankApplication(makeId, today);
+    setData(function (prev) { const next = Object.assign({}, prev); next.applications = (Array.isArray(prev.applications) ? prev.applications : []).concat([a]); return next; });
+    setOpenId(a.id);
+  }
+  function removeApp(id) { setData(function (prev) { const next = Object.assign({}, prev); next.applications = (prev.applications || []).filter(function (a) { return a.id !== id; }); return next; }); }
+  function copyApp(a) {
+    const c = JSON.parse(JSON.stringify(a));
+    c.id = makeId(); c.title = (a.title || "Untitled application") + " (copy)"; c.status = "draft"; c.createdAt = today;
+    (c.people || []).forEach(function (p) { p.id = makeId(); }); (c.costs || []).forEach(function (x) { x.id = makeId(); });
+    setData(function (prev) { const next = Object.assign({}, prev); next.applications = (prev.applications || []).concat([c]); return next; });
+  }
+
+  const tabBtn = function (k, label) {
+    return <button onClick={() => { setView(k); setOpenId(null); }} className={"px-3 py-1.5 text-sm rounded-md " + (view === k ? "bg-blue-700 text-white" : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-50")}>{label}</button>;
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">{tabBtn("apps", "Applications")}{tabBtn("programs", "Funding programs" + (programs.length ? " (" + programs.length + ")" : ""))}</div>
+
+      {view === "programs" && <Programs data={data} setData={setData} makeId={makeId} cats={cats} today={today} />}
+
+      {view === "apps" && open && <Editor app={open} data={data} setData={setData} makeId={makeId} cats={cats} userName={userName} today={today} onBack={() => setOpenId(null)} />}
+
+      {view === "apps" && !open && (
+        <div className="bg-white border border-gray-200 rounded-lg p-4">
+          <div className="flex items-center justify-between mb-1">
+            <div className={CARD_TITLE}>Grant applications</div>
+            <button className={btn} onClick={addApp}>+ New application</button>
+          </div>
+          <p className="text-xs text-gray-500 mb-3">Plan a grant before you apply: pick the program, the people and the costs, and download the budget. Nothing here changes real grant balances.</p>
+          {apps.length === 0 ? (
+            <div className="text-sm text-gray-500">No applications yet.</div>
+          ) : (
+            <table className="w-full">
+              <thead><tr><th className={TH}>Title</th><th className={TH}>Program</th><th className={TH}>Status</th><th className={TH}>Period</th><th className={TH_R}>Total request</th><th className={TH}></th></tr></thead>
+              <tbody>
+                {apps.map(function (a) {
+                  const prog = programs.find(function (p) { return p.id === a.programId; }) || null;
+                  const c = calcBudget(a, prog);
+                  const ys = yearsOf(a);
+                  const st = STATUSES.find(function (s) { return s[0] === a.status; });
+                  return (
+                    <tr key={a.id}>
+                      <td className={TD}><button className="text-blue-700 font-medium text-left hover:underline" onClick={() => setOpenId(a.id)}>{a.title || "Untitled application"}</button></td>
+                      <td className={TD}>{prog ? prog.name : <span className="text-gray-400">Not chosen</span>}</td>
+                      <td className={TD}>{st ? st[1] : "Draft"}</td>
+                      <td className={TD + " whitespace-nowrap"}>{ys.length && ys[0].from ? ys[0].from + " to " + ys[ys.length - 1].to : (a.months || 0) + " months"}</td>
+                      <td className={TD_R + " font-medium"}>{dollars(c.sums.total)}</td>
+                      <td className={TD + " whitespace-nowrap text-right"}>
+                        <button className={btnS + " mr-1"} onClick={() => setOpenId(a.id)}>Open</button>
+                        <button className={btnS + " mr-1"} onClick={() => copyApp(a)}>Copy</button>
+                        <AskDelete what="this application" onDelete={() => removeApp(a.id)} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
