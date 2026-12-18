@@ -10,7 +10,7 @@
  */
 import { useMemo, useState } from "react";
 import { dollars, localToday, TH, TH_R, TD, TD_R, CARD_TITLE, SUB_TITLE } from "./ui";
-import { STARTER_PROGRAMS, SPONSOR_TYPES, sponsorLabel, programStale, calcBudget, checkBudget, blankApplication, yearsOf, budgetCats } from "../lib/budget";
+import { STARTER_PROGRAMS, SPONSOR_TYPES, sponsorLabel, programStale, calcBudget, checkBudget, blankApplication, yearsOf, budgetCats, programLines } from "../lib/budget";
 import { buildBudgetWorkbook } from "../lib/budget-xlsx";
 import { buildJustificationDocx } from "../lib/budget-docx";
 import { certTypeLabel, certState } from "./RpifSettings";
@@ -43,9 +43,17 @@ function pctText(v) { return (Math.round((parseFloat(v) || 0) * 10000) / 100) + 
 /* ------------------------------------------------------------------ */
 /* Funding programs                                                     */
 /* ------------------------------------------------------------------ */
-function ProgramForm({ p, cats, onChange, onDone }) {
+function ProgramForm({ p, data, onChange, onDone }) {
+  const lines = programLines(p, data);
+  const cats = lines.cost;
   const set = function (k, v) { onChange(Object.assign({}, p, { [k]: v })); };
   const bad = p.ineligibleCats || [];
+  // The two lists are typed one line per row. The text is kept as typed, and the saved list drops empty rows.
+  const [personText, setPersonText] = useState(lines.ownPerson ? lines.person.join("\n") : "");
+  const [costText, setCostText] = useState(lines.ownCost ? lines.cost.join("\n") : "");
+  const toList = function (t) { return t.split("\n").map(function (x) { return x.trim(); }).filter(Boolean); };
+  // Saving either list also fixes the other and the rounding on the card, so a starter card stops borrowing the starter's lines.
+  const setLines = function (pt, ct, rt) { onChange(Object.assign({}, p, { personLines: toList(pt), costLines: toList(ct), roundTo: rt })); };
   return (
     <div className="border border-blue-200 rounded-lg p-4 bg-blue-50/40 space-y-3">
       <div className="grid gap-3 md:grid-cols-4">
@@ -71,11 +79,29 @@ function ProgramForm({ p, cats, onChange, onDone }) {
         <label className={lab}>Source link<input className={inp} value={p.sourceUrl || ""} onChange={(e) => set("sourceUrl", e.target.value)} /></label>
         <label className={lab}>Last checked<input type="date" className={inp} value={p.checkedOn || ""} onChange={(e) => set("checkedOn", e.target.value)} /></label>
       </div>
+      <div className="border border-gray-200 bg-white rounded-md p-3">
+        <div className="text-sm font-medium text-gray-800">Budget lines on the sponsor's form</div>
+        <div className="text-xs text-gray-500 mb-2">Type the lines exactly as the sponsor's budget form names them, one per row. An application on this program then offers these lines, and the budget comes out in the sponsor's layout. Leave both empty to use one Personnel line and the lab's general budget categories.</div>
+        <div className="grid gap-3 md:grid-cols-3">
+          <label className={lab}>Personnel lines
+            <textarea rows={Math.max(3, personText.split("\n").length)} className={inp} placeholder={"for example\nResearch Staff\nTrainees"} value={personText} onChange={(e) => { setPersonText(e.target.value); setLines(e.target.value, costText, lines.roundTo); }} />
+          </label>
+          <label className={lab}>Cost lines
+            <textarea rows={Math.max(3, costText.split("\n").length)} className={inp} placeholder={"for example\nConsumables\nNon-consumables\nKnowledge Translation\nOther"} value={costText} onChange={(e) => { setCostText(e.target.value); setLines(personText, e.target.value, lines.roundTo); }} />
+          </label>
+          <label className={lab}>Rounding on the sponsor's form
+            <select className={inp} value={String(lines.roundTo || 0)} onChange={(e) => setLines(personText, costText, parseFloat(e.target.value) || 0)}>
+              <option value="0">None: exact dollars</option><option value="100">Each line to the nearest $100</option><option value="1000">Each line to the nearest $1,000</option>
+            </select>
+            <span className="block mt-1 text-[11px] text-gray-500">When set, the budget shows a Sponsor form column with each line as a rounded total for the whole term.</span>
+          </label>
+        </div>
+      </div>
       <label className={lab + " block"}>Rules and notes
         <textarea rows={3} className={inp} value={p.rules || ""} onChange={(e) => set("rules", e.target.value)} />
       </label>
       <div>
-        <div className={lab + " mb-1"}>Does this program refuse to pay for any kind of cost? Tick those. A budget that uses a ticked category on this program gets a red warning. Leave everything unticked if the program has no such restriction.</div>
+        <div className={lab + " mb-1"}>Does this program refuse to pay for any of these lines? Tick those. A budget that uses a ticked line on this program gets a red warning. Leave everything unticked if the program has no such restriction.</div>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {cats.map(function (c) {
             const on = bad.indexOf(c) >= 0;
@@ -89,7 +115,6 @@ function ProgramForm({ p, cats, onChange, onDone }) {
 }
 
 function Programs({ data, setData, makeId, today }) {
-  const cats = budgetCats(data);
   const programs = Array.isArray(data.programs) ? data.programs : [];
   const [editId, setEditId] = useState(null);
   const haveKeys = {};
@@ -131,7 +156,8 @@ function Programs({ data, setData, makeId, today }) {
               const limits = [parseFloat(p.maxTotal) ? dollars(parseFloat(p.maxTotal)) + " total" : "", parseFloat(p.maxDirectPerYear) ? dollars(parseFloat(p.maxDirectPerYear)) + " direct a year" : "", parseFloat(p.maxMonths) ? parseFloat(p.maxMonths) + " months" : ""].filter(Boolean).join(", ");
               return [
                 <tr key={p.id}>
-                  <td className={TD}><div className="font-medium">{p.name}</div><div className="text-xs text-gray-500">{p.funder}</div></td>
+                  <td className={TD}><div className="font-medium">{p.name}</div><div className="text-xs text-gray-500">{p.funder}</div>
+                    {(function () { const l = programLines(p, data); return l.ownCost || l.ownPerson ? <div className="text-[11px] text-gray-500 mt-0.5">Lines: {l.person.concat(l.cost).join(", ")}{l.roundTo ? " (rounded to " + dollars(l.roundTo) + ")" : ""}</div> : <div className="text-[11px] text-gray-400 mt-0.5">Uses the general budget categories</div>; })()}</td>
                   <td className={TD}>{sponsorLabel(p.sponsorType)}</td>
                   <td className={TD}>{p.idcMode === "separate" ? pctText(p.idcRate) + " of direct" : "None"}</td>
                   <td className={TD + " text-xs"}>{limits || <span className="text-gray-400">None set</span>}</td>
@@ -143,7 +169,7 @@ function Programs({ data, setData, makeId, today }) {
                 </tr>,
                 editId === p.id ? (
                   <tr key={p.id + "-e"}><td colSpan={6} className="py-3">
-                    <ProgramForm p={p} cats={cats} onChange={update} onDone={() => setEditId(null)} />
+                    <ProgramForm p={p} data={data} onChange={update} onDone={() => setEditId(null)} />
                     {p.sourceUrl && <div className="text-xs mt-2"><a className="text-blue-700 underline" href={p.sourceUrl} target="_blank" rel="noreferrer">Open the source page</a></div>}
                   </td></tr>
                 ) : (
@@ -203,7 +229,7 @@ function Categories({ data, setData }) {
     <div className="bg-white border border-gray-200 rounded-lg p-4 max-w-2xl">
       <div className={CARD_TITLE}>Budget categories</div>
       <p className="text-xs text-gray-500 mb-3">
-        The kinds of cost a grant budget can hold. Sponsor forms use broad categories like these, so this list is separate from the detailed categories on the Research tab.
+        The lab's general cost categories. They are used for any program whose card has no budget lines of its own. A program with its own lines (CIHR, for example) uses those instead. This list is separate from the detailed categories on the Research tab.
         The starting list comes from the lab's past budgets. Rename one by typing over it. A category used by an application cannot be deleted.
       </p>
       <div className="flex items-center gap-2 mb-3">
@@ -234,10 +260,11 @@ function Categories({ data, setData }) {
 /* One application                                                      */
 /* ------------------------------------------------------------------ */
 function Editor({ app, data, setData, makeId, userName, today, onBack }) {
-  const cats = budgetCats(data);
   const programs = Array.isArray(data.programs) ? data.programs : [];
   const program = programs.find(function (p) { return p.id === app.programId; }) || null;
-  const calc = useMemo(function () { return calcBudget(app, program); }, [app, program]);
+  const calc = useMemo(function () { return calcBudget(app, program, data); }, [app, program, data]);
+  const cats = calc.lines.cost;
+  const personLines = calc.lines.person;
   const checks = useMemo(function () { return checkBudget(app, program, calc, data, today); }, [app, program, calc, data, today]);
   const N = calc.years.length;
   const members = (data.people || []).filter(function (p) { return p && p.active !== false; });
@@ -284,7 +311,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
     upd(function (a) { return { people: (a.people || []).concat([{ id: makeId(), personId: "", label: "To be hired", role: "Postdoc", monthly: 0, benefits: true, benefitsRate: 0.21, pct: 100, fromYear: 1, toYear: N }]) }; });
   }
   function addCost() {
-    upd(function (a) { return { costs: (a.costs || []).concat([{ id: makeId(), category: cats[0] || "General", description: "", amounts: calc.years.map(function () { return ""; }) }]) }; });
+    upd(function (a) { return { costs: (a.costs || []).concat([{ id: makeId(), category: cats[0] || "Other", description: "", amounts: calc.years.map(function () { return ""; }) }]) }; });
   }
   function saveFile(bytes, type, name) {
     const blob = new Blob([bytes], { type: type });
@@ -297,10 +324,10 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
   }
   const fileTitle = (app.title || "Untitled application").replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80);
   function download() {
-    saveFile(buildBudgetWorkbook(app, program, calc, checks, { date: today, by: userName || "" }, cats), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Budget - " + fileTitle + ".xlsx");
+    saveFile(buildBudgetWorkbook(app, program, calc, checks, { date: today, by: userName || "" }), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Budget - " + fileTitle + ".xlsx");
   }
   function downloadWord() {
-    saveFile(buildJustificationDocx(app, program, calc, { date: today, by: userName || "" }, cats), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Budget justification - " + fileTitle + ".docx");
+    saveFile(buildJustificationDocx(app, program, calc, { date: today, by: userName || "" }), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Budget justification - " + fileTitle + ".docx");
   }
   const bad = checks.filter(function (c) { return c.level === "bad"; }).length;
   const yearHead = calc.years.map(function (y) { return <th key={y.index} className={TH_R}>{y.label}{y.months < 12 ? " (" + y.months + " mo)" : ""}</th>; });
@@ -346,13 +373,14 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
         {calc.people.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead><tr><th className={TH}>Name</th><th className={TH}>Role</th><th className={TH_R}>Monthly</th><th className={TH}>Benefits</th><th className={TH_R}>Effort %</th><th className={TH}>Years</th>{yearHead}<th className={TH_R}>Total</th><th className={TH}></th></tr></thead>
+              <thead><tr><th className={TH}>Name</th><th className={TH}>Role</th>{personLines.length > 1 && <th className={TH}>Budget line</th>}<th className={TH_R}>Monthly</th><th className={TH}>Benefits</th><th className={TH_R}>Effort %</th><th className={TH}>Years</th>{yearHead}<th className={TH_R}>Total</th><th className={TH}></th></tr></thead>
               <tbody>
                 {calc.people.map(function (p) {
                   return (
                     <tr key={p.id}>
                       <td className={TD}><input className={inp + " min-w-[150px]"} value={p.label || ""} onChange={(e) => updRow("people", p.id, { label: e.target.value })} />{!p.personId && <div className="text-[11px] text-gray-400">placeholder</div>}</td>
                       <td className={TD}><input className={inp + " min-w-[110px]"} value={p.role || ""} onChange={(e) => updRow("people", p.id, { role: e.target.value })} /></td>
+                      {personLines.length > 1 && <td className={TD}><select className={inp + " min-w-[130px]"} value={p.line} onChange={(e) => updRow("people", p.id, { line: e.target.value })}>{personLines.map(function (l) { return <option key={l}>{l}</option>; })}</select></td>}
                       <td className={TD}><input type="number" className={inb + " w-24 text-right"} value={p.monthly} onChange={(e) => updRow("people", p.id, { monthly: e.target.value })} /></td>
                       <td className={TD + " whitespace-nowrap"}>
                         <label className="inline-flex items-center gap-1 text-xs"><input type="checkbox" checked={!!p.benefits} onChange={(e) => updRow("people", p.id, { benefits: e.target.checked })} />
@@ -380,11 +408,13 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
           <div className={CARD_TITLE}>Other costs</div>
           <button className={btn} onClick={addCost}>+ Add cost</button>
         </div>
-        <p className="text-xs text-gray-500 mb-2">Consumables, services, equipment, travel and so on, by year. Choose "+ Add a category" in the list to make a new one, or manage the whole list under Budget categories.</p>
+        <p className="text-xs text-gray-500 mb-2">{calc.lines.ownCost
+          ? "Each cost goes on one of the budget lines of " + (program ? program.name : "the program") + ": " + cats.join(", ") + ". The lines are set on the program's card."
+          : "Each cost goes on a budget category, by year. This program has no lines of its own, so the lab's general categories are used. Choose \"+ Add a category\" in the list to make a new one."}</p>
         {calc.costs.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead><tr><th className={TH}>Category</th><th className={TH}>Description</th>{yearHead}<th className={TH_R}>Total</th><th className={TH}></th></tr></thead>
+              <thead><tr><th className={TH}>Budget line</th><th className={TH}>Description</th>{yearHead}<th className={TH_R}>Total</th><th className={TH}></th></tr></thead>
               <tbody>
                 {calc.costs.map(function (c) {
                   const notOk = program && (program.ineligibleCats || []).indexOf(c.category) >= 0;
@@ -401,10 +431,11 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
                           <select className={inp + " min-w-[170px]" + (notOk ? " border-red-400" : "")} value={c.category}
                             onChange={(e) => { if (e.target.value === "__add__") { setAddFor(c.id); setNewCat(""); } else updRow("costs", c.id, { category: e.target.value }); }}>
                             {(cats.indexOf(c.category) < 0 && c.category ? [c.category] : []).concat(cats).map(function (k) { return <option key={k}>{k}</option>; })}
-                            <option value="__add__">+ Add a category...</option>
+                            {!calc.lines.ownCost && <option value="__add__">+ Add a category...</option>}
                           </select>
                         )}
                         {notOk && <div className="text-[11px] text-red-600">not eligible on this program</div>}
+                        {calc.lines.ownCost && cats.indexOf(c.category) < 0 && <div className="text-[11px] text-red-600">not a line on this program: pick one from the list</div>}
                       </td>
                       <td className={TD}><textarea rows={Math.max(1, Math.ceil(((c.description || "").length || 1) / 34))} className={inp + " min-w-[240px] resize-y leading-snug"} value={c.description || ""} onChange={(e) => updRow("costs", c.id, { description: e.target.value })} /></td>
                       {calc.years.map(function (y) {
@@ -431,18 +462,24 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
           </div>
         </div>
         <table className="w-full">
-          <thead><tr><th className={TH}></th>{yearHead}<th className={TH_R}>Total</th></tr></thead>
+          <thead><tr><th className={TH}></th>{yearHead}<th className={TH_R}>Total</th>{calc.form.roundTo > 0 && <th className={TH_R}>Sponsor form</th>}</tr></thead>
           <tbody>
-            <tr><td className={TD}>Personnel</td>{calc.personnel.map(function (v, i) { return <td key={i} className={TD_R}>{dollars(v)}</td>; })}<td className={TD_R}>{dollars(calc.sums.personnel)}</td></tr>
-            {calc.cats.map(function (cat) {
-              return <tr key={cat}><td className={TD}>{cat}</td>{calc.byCat[cat].map(function (v, i) { return <td key={i} className={TD_R}>{dollars(v)}</td>; })}<td className={TD_R}>{dollars(calc.byCat[cat].reduce(function (s, v) { return s + v; }, 0))}</td></tr>;
+            {calc.rows.map(function (r) {
+              return (
+                <tr key={r.kind + r.name}>
+                  <td className={TD + (r.offList && calc.lines.ownCost ? " text-red-600" : "")}>{r.name}{r.offList && calc.lines.ownCost ? " (not a line on this program)" : ""}</td>
+                  {r.byYear.map(function (v, i) { return <td key={i} className={TD_R}>{dollars(v)}</td>; })}
+                  <td className={TD_R}>{dollars(r.total)}</td>
+                  {calc.form.roundTo > 0 && <td className={TD_R + " font-medium"}>{dollars(r.form)}</td>}
+                </tr>
+              );
             })}
-            <tr><td className={TD + " font-semibold"}>Total direct costs</td>{calc.direct.map(function (v, i) { return <td key={i} className={TD_R + " font-semibold"}>{dollars(v)}</td>; })}<td className={TD_R + " font-semibold"}>{dollars(calc.sums.direct)}</td></tr>
-            <tr><td className={TD}>Indirect costs{calc.rate ? " (" + pctText(calc.rate) + ")" : ""}</td>{calc.indirect.map(function (v, i) { return <td key={i} className={TD_R}>{dollars(v)}</td>; })}<td className={TD_R}>{dollars(calc.sums.indirect)}</td></tr>
-            <tr><td className={TD + " font-semibold"}>Total request</td>{calc.total.map(function (v, i) { return <td key={i} className={TD_R + " font-semibold"}>{dollars(v)}</td>; })}<td className={TD_R + " font-semibold"}>{dollars(calc.sums.total)}</td></tr>
+            <tr><td className={TD + " font-semibold"}>Total direct costs</td>{calc.direct.map(function (v, i) { return <td key={i} className={TD_R + " font-semibold"}>{dollars(v)}</td>; })}<td className={TD_R + " font-semibold"}>{dollars(calc.sums.direct)}</td>{calc.form.roundTo > 0 && <td className={TD_R + " font-semibold"}>{dollars(calc.form.direct)}</td>}</tr>
+            <tr><td className={TD}>Indirect costs{calc.rate ? " (" + pctText(calc.rate) + ")" : ""}</td>{calc.indirect.map(function (v, i) { return <td key={i} className={TD_R}>{dollars(v)}</td>; })}<td className={TD_R}>{dollars(calc.sums.indirect)}</td>{calc.form.roundTo > 0 && <td className={TD_R}>{dollars(calc.form.indirect)}</td>}</tr>
+            <tr><td className={TD + " font-semibold"}>Total request</td>{calc.total.map(function (v, i) { return <td key={i} className={TD_R + " font-semibold"}>{dollars(v)}</td>; })}<td className={TD_R + " font-semibold"}>{dollars(calc.sums.total)}</td>{calc.form.roundTo > 0 && <td className={TD_R + " font-semibold"}>{dollars(calc.form.total)}</td>}</tr>
           </tbody>
         </table>
-        <div className="text-xs text-gray-500 mt-2">The Excel file has the same numbers with live formulas, one line per category. The Word file is draft justification wording to edit.</div>
+        <div className="text-xs text-gray-500 mt-2">The Excel file has the same numbers with live formulas, one row per budget line. The Word file is draft justification wording to edit.{calc.form.roundTo > 0 ? " The Sponsor form column is each line as a total for the whole term, rounded to " + dollars(calc.form.roundTo) + "." : ""}</div>
       </div>
 
       <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
@@ -533,7 +570,7 @@ export default function Applications({ data, setData, makeId, userName }) {
               <tbody>
                 {apps.map(function (a) {
                   const prog = programs.find(function (p) { return p.id === a.programId; }) || null;
-                  const c = calcBudget(a, prog);
+                  const c = calcBudget(a, prog, data);
                   const ys = yearsOf(a);
                   const st = STATUSES.find(function (s) { return s[0] === a.status; });
                   return (
