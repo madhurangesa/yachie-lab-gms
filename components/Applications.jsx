@@ -10,7 +10,7 @@
  */
 import { useMemo, useState } from "react";
 import { dollars, TH, TH_R, TD, TD_R, CARD_TITLE, SUB_TITLE } from "./ui";
-import { STARTER_PROGRAMS, SPONSOR_TYPES, sponsorLabel, programStale, calcBudget, checkBudget, blankApplication, yearsOf } from "../lib/budget";
+import { STARTER_PROGRAMS, SPONSOR_TYPES, sponsorLabel, programStale, calcBudget, checkBudget, blankApplication, yearsOf, budgetCats } from "../lib/budget";
 import { buildBudgetWorkbook } from "../lib/budget-xlsx";
 import { certTypeLabel, certState } from "./RpifSettings";
 
@@ -74,7 +74,7 @@ function ProgramForm({ p, cats, onChange, onDone }) {
         <textarea rows={3} className={inp} value={p.rules || ""} onChange={(e) => set("rules", e.target.value)} />
       </label>
       <div>
-        <div className={lab + " mb-1"}>Cost categories that are not eligible on this program (a budget using one gets a warning)</div>
+        <div className={lab + " mb-1"}>Does this program refuse to pay for any kind of cost? Tick those. A budget that uses a ticked category on this program gets a red warning. Leave everything unticked if the program has no such restriction.</div>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {cats.map(function (c) {
             const on = bad.indexOf(c) >= 0;
@@ -87,7 +87,8 @@ function ProgramForm({ p, cats, onChange, onDone }) {
   );
 }
 
-function Programs({ data, setData, makeId, cats, today }) {
+function Programs({ data, setData, makeId, today }) {
+  const cats = budgetCats(data);
   const programs = Array.isArray(data.programs) ? data.programs : [];
   const [editId, setEditId] = useState(null);
   const haveKeys = {};
@@ -157,9 +158,82 @@ function Programs({ data, setData, makeId, cats, today }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Budget categories                                                    */
+/* ------------------------------------------------------------------ */
+function Categories({ data, setData }) {
+  const cats = budgetCats(data);
+  const [name, setName] = useState("");
+  const [msg, setMsg] = useState("");
+  const uses = function (c) {
+    let n = 0;
+    (data.applications || []).forEach(function (a) { (a.costs || []).forEach(function (r) { if (r.category === c) n++; }); });
+    return n;
+  };
+  function add() {
+    const v = name.trim();
+    if (!v) return;
+    if (cats.find(function (k) { return k.toLowerCase() === v.toLowerCase(); })) { setMsg("That category is already in the list."); return; }
+    setData(function (prev) { const next = Object.assign({}, prev); next.budgetCats = budgetCats(prev).concat([v]); return next; });
+    setName(""); setMsg("");
+  }
+  // Renaming carries through to every application and program card that uses the category.
+  function rename(oldName, newName) {
+    const v = newName.trim();
+    if (!v || v === oldName) return;
+    if (cats.find(function (k) { return k !== oldName && k.toLowerCase() === v.toLowerCase(); })) { setMsg("There is already a category called " + v + "."); return; }
+    setMsg("");
+    setData(function (prev) {
+      const next = Object.assign({}, prev);
+      next.budgetCats = budgetCats(prev).map(function (k) { return k === oldName ? v : k; });
+      next.applications = (prev.applications || []).map(function (a) { return Object.assign({}, a, { costs: (a.costs || []).map(function (r) { return r.category === oldName ? Object.assign({}, r, { category: v }) : r; }) }); });
+      next.programs = (prev.programs || []).map(function (p) { return Object.assign({}, p, { ineligibleCats: (p.ineligibleCats || []).map(function (k) { return k === oldName ? v : k; }) }); });
+      return next;
+    });
+  }
+  function remove(c) {
+    setData(function (prev) {
+      const next = Object.assign({}, prev);
+      next.budgetCats = budgetCats(prev).filter(function (k) { return k !== c; });
+      next.programs = (prev.programs || []).map(function (p) { return Object.assign({}, p, { ineligibleCats: (p.ineligibleCats || []).filter(function (k) { return k !== c; }) }); });
+      return next;
+    });
+  }
+  return (
+    <div className="bg-white border border-gray-200 rounded-lg p-4 max-w-2xl">
+      <div className={CARD_TITLE}>Budget categories</div>
+      <p className="text-xs text-gray-500 mb-3">
+        The kinds of cost a grant budget can hold. Sponsor forms use broad categories like these, so this list is separate from the detailed categories on the Research tab.
+        The starting list comes from the lab's past budgets. Rename one by typing over it. A category used by an application cannot be deleted.
+      </p>
+      <div className="flex items-center gap-2 mb-3">
+        <input className={inp + " max-w-xs"} placeholder="New category" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+        <button className={btn} onClick={add}>+ Add category</button>
+      </div>
+      {msg && <div className="mb-2"><Note level="warn">{msg}</Note></div>}
+      <table className="w-full">
+        <thead><tr><th className={TH}>Category</th><th className={TH}>Used by</th><th className={TH}></th></tr></thead>
+        <tbody>
+          {cats.map(function (c) {
+            const n = uses(c);
+            return (
+              <tr key={c}>
+                <td className={TD}><input className={inp} defaultValue={c} onBlur={(e) => { if (e.target.value.trim() !== c) rename(c, e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }} /></td>
+                <td className={TD + " text-xs text-gray-500 whitespace-nowrap"}>{n ? n + " cost line" + (n === 1 ? "" : "s") : "Not used yet"}</td>
+                <td className={TD + " whitespace-nowrap text-right"}>{n ? <span className="text-xs text-gray-400">in use</span> : <AskDelete what="this category" onDelete={() => remove(c)} />}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* One application                                                      */
 /* ------------------------------------------------------------------ */
-function Editor({ app, data, setData, makeId, cats, userName, today, onBack }) {
+function Editor({ app, data, setData, makeId, userName, today, onBack }) {
+  const cats = budgetCats(data);
   const programs = Array.isArray(data.programs) ? data.programs : [];
   const program = programs.find(function (p) { return p.id === app.programId; }) || null;
   const calc = useMemo(function () { return calcBudget(app, program); }, [app, program]);
@@ -168,6 +242,23 @@ function Editor({ app, data, setData, makeId, cats, userName, today, onBack }) {
   const members = (data.people || []).filter(function (p) { return p && p.active !== false; });
   const certs = Array.isArray(data.certificates) ? data.certificates : [];
   const [pick, setPick] = useState("");
+  const [addFor, setAddFor] = useState(null);   // cost line that is getting a brand new category
+  const [newCat, setNewCat] = useState("");
+  function confirmNewCat(costId) {
+    const name = newCat.trim();
+    if (!name) return;
+    const exists = cats.find(function (k) { return k.toLowerCase() === name.toLowerCase(); });
+    const use = exists || name;
+    setData(function (prev) {
+      const next = Object.assign({}, prev);
+      if (!exists) next.budgetCats = budgetCats(prev).concat([name]);
+      next.applications = (prev.applications || []).map(function (a) {
+        return a.id === app.id ? Object.assign({}, a, { costs: (a.costs || []).map(function (r) { return r.id === costId ? Object.assign({}, r, { category: use }) : r; }) }) : a;
+      });
+      return next;
+    });
+    setAddFor(null); setNewCat("");
+  }
 
   function upd(patch) {
     setData(function (prev) {
@@ -282,7 +373,7 @@ function Editor({ app, data, setData, makeId, cats, userName, today, onBack }) {
           <div className={CARD_TITLE}>Other costs</div>
           <button className={btn} onClick={addCost}>+ Add cost</button>
         </div>
-        <p className="text-xs text-gray-500 mb-2">Research supplies, lab services, animals, travel and so on, by year, using the same categories as the Research tab.</p>
+        <p className="text-xs text-gray-500 mb-2">Consumables, services, equipment, travel and so on, by year. Choose "+ Add a category" in the list to make a new one, or manage the whole list under Budget categories.</p>
         {calc.costs.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -293,7 +384,19 @@ function Editor({ app, data, setData, makeId, cats, userName, today, onBack }) {
                   return (
                     <tr key={c.id}>
                       <td className={TD}>
-                        <select className={inp + " min-w-[170px]" + (notOk ? " border-red-400" : "")} value={c.category} onChange={(e) => updRow("costs", c.id, { category: e.target.value })}>{cats.map(function (k) { return <option key={k}>{k}</option>; })}</select>
+                        {addFor === c.id ? (
+                          <span className="flex items-center gap-1">
+                            <input autoFocus className={inp + " min-w-[130px]"} placeholder="New category" value={newCat} onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") confirmNewCat(c.id); }} />
+                            <button className={btnS} onClick={() => confirmNewCat(c.id)}>Add</button>
+                            <button className="text-xs text-gray-500 underline" onClick={() => { setAddFor(null); setNewCat(""); }}>Cancel</button>
+                          </span>
+                        ) : (
+                          <select className={inp + " min-w-[170px]" + (notOk ? " border-red-400" : "")} value={c.category}
+                            onChange={(e) => { if (e.target.value === "__add__") { setAddFor(c.id); setNewCat(""); } else updRow("costs", c.id, { category: e.target.value }); }}>
+                            {(cats.indexOf(c.category) < 0 && c.category ? [c.category] : []).concat(cats).map(function (k) { return <option key={k}>{k}</option>; })}
+                            <option value="__add__">+ Add a category...</option>
+                          </select>
+                        )}
                         {notOk && <div className="text-[11px] text-red-600">not eligible on this program</div>}
                       </td>
                       <td className={TD}><input className={inp + " min-w-[200px]"} value={c.description || ""} onChange={(e) => updRow("costs", c.id, { description: e.target.value })} /></td>
@@ -370,7 +473,7 @@ function Editor({ app, data, setData, makeId, cats, userName, today, onBack }) {
 /* ------------------------------------------------------------------ */
 /* Page                                                                 */
 /* ------------------------------------------------------------------ */
-export default function Applications({ data, setData, makeId, cats, userName }) {
+export default function Applications({ data, setData, makeId, userName }) {
   const today = new Date().toISOString().slice(0, 10);
   const [view, setView] = useState("apps");
   const [openId, setOpenId] = useState(null);
@@ -397,11 +500,13 @@ export default function Applications({ data, setData, makeId, cats, userName }) 
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">{tabBtn("apps", "Applications")}{tabBtn("programs", "Funding programs" + (programs.length ? " (" + programs.length + ")" : ""))}</div>
+      <div className="flex items-center gap-2">{tabBtn("apps", "Applications")}{tabBtn("programs", "Funding programs" + (programs.length ? " (" + programs.length + ")" : ""))}{tabBtn("cats", "Budget categories")}</div>
 
-      {view === "programs" && <Programs data={data} setData={setData} makeId={makeId} cats={cats} today={today} />}
+      {view === "programs" && <Programs data={data} setData={setData} makeId={makeId} today={today} />}
 
-      {view === "apps" && open && <Editor app={open} data={data} setData={setData} makeId={makeId} cats={cats} userName={userName} today={today} onBack={() => setOpenId(null)} />}
+      {view === "cats" && <Categories data={data} setData={setData} />}
+
+      {view === "apps" && open && <Editor app={open} data={data} setData={setData} makeId={makeId} userName={userName} today={today} onBack={() => setOpenId(null)} />}
 
       {view === "apps" && !open && (
         <div className="bg-white border border-gray-200 rounded-lg p-4">
