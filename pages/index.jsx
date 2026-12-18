@@ -134,10 +134,10 @@ const ES = {
   intlMScYr12: 1833, intlMScYr2plus: 1833,
   tuitionEscalation: 0.03,
 };
-const BLANK = { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {}, programs: [], applications: [], certificates: [], rpifProfile: {} };
+const BLANK = { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {}, programs: [], applications: [], certificates: [], rpifProfile: {}, budgetCats: [] };
 
 function safe(d) {
-  if (!d || typeof d !== "object") return { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {}, programs: [], applications: [], certificates: [], rpifProfile: {} };
+  if (!d || typeof d !== "object") return { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {}, programs: [], applications: [], certificates: [], rpifProfile: {}, budgetCats: [] };
   return {
     settings:    (d.settings && typeof d.settings === "object") ? d.settings : { ...ES },
     grants:      Array.isArray(d.grants)      ? d.grants      : [],
@@ -156,6 +156,7 @@ function safe(d) {
     programs:     Array.isArray(d.programs)     ? d.programs     : [],
     applications: Array.isArray(d.applications) ? d.applications : [],
     certificates: Array.isArray(d.certificates) ? d.certificates : [],
+    budgetCats:   Array.isArray(d.budgetCats)   ? d.budgetCats   : [],
     rpifProfile:  (d.rpifProfile && typeof d.rpifProfile === "object" && !Array.isArray(d.rpifProfile)) ? d.rpifProfile : {},
   };
 }
@@ -2753,7 +2754,7 @@ export default function Home() {
           {tab==="people"    && <People    data={data} setData={setData} />}
           {tab==="research"  && <Research  data={data} setData={setData} />}
           {tab==="students"  && <Students  data={data} />}
-          {tab==="applications" && <Applications data={D} setData={setData} makeId={uid} cats={CATS} userName={userName} />}
+          {tab==="applications" && <Applications data={D} setData={setData} makeId={uid} userName={userName} />}
           {tab==="workday"   && <WorkdayImport data={D} setData={setData} cats={CATS} systemMonth={systemMonth} onBackup={backupJson} makeId={uid} userName={userName} />}
           {tab==="report"    && <QuarterlyReport data={D} setData={setData} forecastFn={(n) => forecast(data, n)} fc0={FC0} labName={LAB_NAME} userName={userName} />}
           {tab==="settings"  && <Settings  data={data} setData={setData} userName={userName} setUserName={setUserName} />}
