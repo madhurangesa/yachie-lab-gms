@@ -9,9 +9,10 @@
  * A planned application never touches real grant balances.
  */
 import { useMemo, useState } from "react";
-import { dollars, TH, TH_R, TD, TD_R, CARD_TITLE, SUB_TITLE } from "./ui";
+import { dollars, localToday, TH, TH_R, TD, TD_R, CARD_TITLE, SUB_TITLE } from "./ui";
 import { STARTER_PROGRAMS, SPONSOR_TYPES, sponsorLabel, programStale, calcBudget, checkBudget, blankApplication, yearsOf, budgetCats } from "../lib/budget";
 import { buildBudgetWorkbook } from "../lib/budget-xlsx";
+import { buildJustificationDocx } from "../lib/budget-docx";
 import { certTypeLabel, certState } from "./RpifSettings";
 
 const inp = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white w-full";
@@ -285,15 +286,21 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
   function addCost() {
     upd(function (a) { return { costs: (a.costs || []).concat([{ id: makeId(), category: cats[0] || "General", description: "", amounts: calc.years.map(function () { return ""; }) }]) }; });
   }
-  function download() {
-    const bytes = buildBudgetWorkbook(app, program, calc, checks, { date: today, by: userName || "" });
-    const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  function saveFile(bytes, type, name) {
+    const blob = new Blob([bytes], { type: type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "Budget - " + (app.title || "Untitled application").replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) + ".xlsx";
+    a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+  const fileTitle = (app.title || "Untitled application").replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80);
+  function download() {
+    saveFile(buildBudgetWorkbook(app, program, calc, checks, { date: today, by: userName || "" }, cats), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Budget - " + fileTitle + ".xlsx");
+  }
+  function downloadWord() {
+    saveFile(buildJustificationDocx(app, program, calc, { date: today, by: userName || "" }, cats), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Budget justification - " + fileTitle + ".docx");
   }
   const bad = checks.filter(function (c) { return c.level === "bad"; }).length;
   const yearHead = calc.years.map(function (y) { return <th key={y.index} className={TH_R}>{y.label}{y.months < 12 ? " (" + y.months + " mo)" : ""}</th>; });
@@ -399,7 +406,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
                         )}
                         {notOk && <div className="text-[11px] text-red-600">not eligible on this program</div>}
                       </td>
-                      <td className={TD}><input className={inp + " min-w-[200px]"} value={c.description || ""} onChange={(e) => updRow("costs", c.id, { description: e.target.value })} /></td>
+                      <td className={TD}><textarea rows={Math.max(1, Math.ceil(((c.description || "").length || 1) / 34))} className={inp + " min-w-[240px] resize-y leading-snug"} value={c.description || ""} onChange={(e) => updRow("costs", c.id, { description: e.target.value })} /></td>
                       {calc.years.map(function (y) {
                         return <td key={y.index} className={TD}><input type="number" className={inb + " w-24 text-right ml-auto block"} value={(c.amounts || [])[y.index] === undefined ? "" : c.amounts[y.index]}
                           onChange={(e) => { const a = (c.amounts || []).slice(); while (a.length < N) a.push(""); a[y.index] = e.target.value; updRow("costs", c.id, { amounts: a }); }} /></td>;
@@ -418,7 +425,10 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
       <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
           <div className={CARD_TITLE}>Budget</div>
-          <button className={btn} onClick={download}>Download budget (Excel)</button>
+          <div className="flex gap-2 flex-wrap">
+            <button className={btn} onClick={download}>Download budget (Excel)</button>
+            <button className={btn2} onClick={downloadWord}>Download justification (Word)</button>
+          </div>
         </div>
         <table className="w-full">
           <thead><tr><th className={TH}></th>{yearHead}<th className={TH_R}>Total</th></tr></thead>
@@ -432,7 +442,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
             <tr><td className={TD + " font-semibold"}>Total request</td>{calc.total.map(function (v, i) { return <td key={i} className={TD_R + " font-semibold"}>{dollars(v)}</td>; })}<td className={TD_R + " font-semibold"}>{dollars(calc.sums.total)}</td></tr>
           </tbody>
         </table>
-        <div className="text-xs text-gray-500 mt-2">The Excel file has the same numbers with live formulas, plus draft justification wording and the rules applied.</div>
+        <div className="text-xs text-gray-500 mt-2">The Excel file has the same numbers with live formulas, one line per category. The Word file is draft justification wording to edit.</div>
       </div>
 
       <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
@@ -474,7 +484,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
 /* Page                                                                 */
 /* ------------------------------------------------------------------ */
 export default function Applications({ data, setData, makeId, userName }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const [view, setView] = useState("apps");
   const [openId, setOpenId] = useState(null);
   const apps = Array.isArray(data.applications) ? data.applications : [];

@@ -31,3 +31,10 @@ export const TD_R = TD + " text-right tabular-nums whitespace-nowrap";
 // Headings
 export const CARD_TITLE = "text-base font-medium text-gray-700"; // the title of a card, same as the older tabs
 export const SUB_TITLE = "text-sm font-medium text-gray-800";    // a section inside a card
+
+/** Today's date as YYYY-MM-DD in the viewer's own time zone (not UTC, which runs a day ahead in the evening). */
+export function localToday() {
+  const d = new Date();
+  const m = d.getMonth() + 1, day = d.getDate();
+  return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m + "-" + (day < 10 ? "0" : "") + day;
+}

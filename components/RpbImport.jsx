@@ -9,7 +9,7 @@
  */
 import { useState } from "react";
 import { parseRpb, planRpb, rpbRecord } from "../lib/rpb";
-import { money, dollars, TH, TH_R, TD, TD_R, CARD_TITLE } from "./ui";
+import { money, dollars, localToday, TH, TH_R, TD, TD_R, CARD_TITLE } from "./ui";
 
 const th = TH, thR = TH_R, td = TD, tdR = TD_R;
 const inp = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white w-full";
@@ -99,7 +99,7 @@ function RpbFacts({ r, today, list }) {
 
 export default function RpbImport({ data, setData, fc0, makeId, userName, onBackup, part, onClose }) {
   const grants = Array.isArray(data.grants) ? data.grants : [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

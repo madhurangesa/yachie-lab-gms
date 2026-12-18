@@ -7,7 +7,7 @@
  * ethics, animal care and biosafety certificates.
  */
 import { useState } from "react";
-import { TH, TD, CARD_TITLE } from "./ui";
+import { localToday, TH, TD, CARD_TITLE } from "./ui";
 
 const inp = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white w-full";
 const lab = "text-xs text-gray-600";
@@ -42,7 +42,7 @@ function AskDelete({ onDelete }) {
 }
 
 export default function RpifSettings({ data, setData, makeId }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const profile = (data.rpifProfile && typeof data.rpifProfile === "object") ? data.rpifProfile : {};
   const certs = Array.isArray(data.certificates) ? data.certificates : [];
 
