@@ -14,6 +14,8 @@ import { STARTER_PROGRAMS, SPONSOR_TYPES, sponsorLabel, programStale, calcBudget
 import { buildBudgetWorkbook } from "../lib/budget-xlsx";
 import { buildJustificationDocx } from "../lib/budget-docx";
 import { certTypeLabel, certState } from "./RpifSettings";
+import RpifBuilder from "./RpifBuilder";
+import { HIRE_TYPES, typicalMonthly } from "../lib/rpif";
 
 const inp = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white w-full";
 const inb = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white"; // same box without a set width
@@ -307,8 +309,12 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
     });
     setPick("");
   }
-  function addPlaceholder() {
-    upd(function (a) { return { people: (a.people || []).concat([{ id: makeId(), personId: "", label: "To be hired", role: "Postdoc", monthly: 0, benefits: true, benefitsRate: 0.21, pct: 100, fromYear: 1, toYear: N }]) }; });
+  // Someone who is not in Lab Members yet: a postdoc to be hired, a student to be recruited, and so on.
+  // The monthly amount starts at the middle value for that role among current lab members, and can be changed.
+  function addHire(key) {
+    const t = HIRE_TYPES.find(function (x) { return x.key === key; });
+    if (!t) return;
+    upd(function (a) { return { people: (a.people || []).concat([{ id: makeId(), personId: "", label: t.name, role: t.role, monthly: typicalMonthly(t.role, members), benefits: t.benefits, benefitsRate: 0.21, pct: 100, fromYear: 1, toYear: N }]) }; });
   }
   function addCost() {
     upd(function (a) { return { costs: (a.costs || []).concat([{ id: makeId(), category: cats[0] || "Other", description: "", amounts: calc.years.map(function () { return ""; }) }]) }; });
@@ -361,14 +367,17 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
 
       <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE + " mb-1"}>People</div>
-        <p className="text-xs text-gray-500 mb-2">Pick from Lab Members, or add a placeholder for someone to be hired. The monthly amount is copied in when you add a person, and you can change it here without changing Lab Members.</p>
+        <p className="text-xs text-gray-500 mb-2">Pick from Lab Members, or add someone to be hired: a postdoc, a graduate student, an undergraduate or staff. The monthly amount is copied in when you add a person (for someone to be hired, the typical amount for that role in the lab), and you can change it here without changing Lab Members. Everyone listed here is also counted in the trainee boxes of the RPIF.</p>
         <div className="flex items-center gap-2 flex-wrap mb-3">
           <select className={inp + " max-w-xs"} value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">Choose a lab member...</option>
             {members.map(function (m) { return <option key={m.id} value={m.id}>{m.name} ({m.role})</option>; })}
           </select>
           <button className={btn} onClick={addMember} disabled={!pick} style={!pick ? { opacity: 0.5 } : {}}>Add</button>
-          <button className={btn2} onClick={addPlaceholder}>+ Placeholder</button>
+          <select aria-label="Add someone to be hired" className={inp + " max-w-[230px]"} value="" onChange={(e) => addHire(e.target.value)}>
+            <option value="">Add someone to be hired...</option>
+            {HIRE_TYPES.map(function (t) { return <option key={t.key} value={t.key}>{t.label}</option>; })}
+          </select>
         </div>
         {calc.people.length > 0 && (
           <div className="overflow-x-auto">
@@ -378,7 +387,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
                 {calc.people.map(function (p) {
                   return (
                     <tr key={p.id}>
-                      <td className={TD}><input className={inp + " min-w-[150px]"} value={p.label || ""} onChange={(e) => updRow("people", p.id, { label: e.target.value })} />{!p.personId && <div className="text-[11px] text-gray-400">placeholder</div>}</td>
+                      <td className={TD}><input className={inp + " min-w-[150px]"} value={p.label || ""} onChange={(e) => updRow("people", p.id, { label: e.target.value })} />{!p.personId && <div className="text-[11px] text-gray-400">to be hired</div>}</td>
                       <td className={TD}><input className={inp + " min-w-[110px]"} value={p.role || ""} onChange={(e) => updRow("people", p.id, { role: e.target.value })} /></td>
                       {personLines.length > 1 && <td className={TD}><select className={inp + " min-w-[130px]"} value={p.line} onChange={(e) => updRow("people", p.id, { line: e.target.value })}>{personLines.map(function (l) { return <option key={l}>{l}</option>; })}</select></td>}
                       <td className={TD}><input type="number" className={inb + " w-24 text-right"} value={p.monthly} onChange={(e) => updRow("people", p.id, { monthly: e.target.value })} /></td>
@@ -513,6 +522,8 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
         )}
         <label className={lab + " block mt-3"}>Notes<textarea rows={2} className={inp} value={app.notes || ""} onChange={(e) => upd({ notes: e.target.value })} /></label>
       </div>
+
+      <RpifBuilder app={app} program={program} calc={calc} data={data} today={today} upd={upd} updRow={updRow} saveFile={saveFile} fileTitle={fileTitle} />
     </div>
   );
 }
