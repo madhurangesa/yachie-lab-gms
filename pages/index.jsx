@@ -606,7 +606,17 @@ function PerGrantTooltip({ active: a, payload, label, fc, gi, data, grantId }) {
     </div>
   );
 }
-function SyncStatus({ state, meta, onSync, onSave }) {
+const TAB_NAMES = { dashboard: "Dashboard", grants: "Grants", people: "People", research: "Research", students: "Lab Members", applications: "Applications", workday: "Workday import", report: "Quarterly report", settings: "Settings" };
+function tabName(k) { return TAB_NAMES[k] || k; }
+// How many records the data holds, counting people and costs inside applications. A drop means something was deleted.
+function recordCount(d) {
+  if (!d || typeof d !== "object") return 0;
+  let n = 0;
+  Object.keys(d).forEach(function (k) { if (Array.isArray(d[k])) n += d[k].length; });
+  (Array.isArray(d.applications) ? d.applications : []).forEach(function (a) { n += ((a && a.people) || []).length + ((a && a.costs) || []).length; });
+  return n;
+}
+function SyncStatus({ state, meta, onSync, onSave, onUndo, onRedo, canUndo, canRedo, undoTip, redoTip }) {
   const dot = state==="saved"?"bg-green-400":state==="saving"?"bg-yellow-400 animate-pulse":state==="unsaved"?"bg-orange-400":state==="error"?"bg-red-400":"bg-gray-300 animate-pulse";
   const time = meta && meta.savedAt ? new Date(meta.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
   const msg = state==="saved" ? "Saved" + (time ? " " + time : "")
@@ -618,6 +628,8 @@ function SyncStatus({ state, meta, onSync, onSave }) {
   return (
     <div className="flex items-center justify-end gap-3 text-xs mt-1" style={{color:"rgba(255,255,255,0.8)"}}>
       <span className="inline-flex items-center gap-1.5" title={tip}><span className={"w-2 h-2 rounded-full flex-shrink-0 " + dot} />{msg}</span>
+      <button onClick={onUndo} disabled={!canUndo} title={undoTip} className="underline hover:text-white disabled:opacity-40 disabled:no-underline">Undo</button>
+      <button onClick={onRedo} disabled={!canRedo} title={redoTip} className="underline hover:text-white disabled:opacity-40 disabled:no-underline">Redo</button>
       <button onClick={onSave} disabled={state==="saving"} className="underline hover:text-white disabled:opacity-50">Save now</button>
       <button onClick={onSync} className="underline hover:text-white">Refresh from cloud</button>
     </div>
@@ -2566,8 +2578,66 @@ function Settings({ data, setData, userName, setUserName }) {
 // ── Root ─────────────────────────────────────────────────────────────────────
 export default function Home() {
   const [tab, setTab] = useState("dashboard");
-  const [data, setData] = useState(BLANK);
+  const [data, setRawData] = useState(BLANK);
   const [loaded, setLoaded] = useState(false);
+  // Undo and redo. Every change to the data goes through setData, which keeps the version before it.
+  // Changes made within a second of each other (typing a number) count as one step. Loading from the cloud starts a fresh history.
+  const hist = useRef({ past: [], future: [], lastAt: 0 });
+  const dataRef = useRef(BLANK);
+  const tabRef = useRef("dashboard");
+  const [undoNote, setUndoNote] = useState(null);
+  const noteTimer = useRef(null);
+  dataRef.current = data;
+  function showNote(note, ms) { clearTimeout(noteTimer.current); setUndoNote(note); noteTimer.current = setTimeout(function () { setUndoNote(null); }, ms || 6000); }
+  const setData = useCallback(function (next) {
+    setRawData(function (prev) {
+      const val = typeof next === "function" ? next(prev) : next;
+      if (val === prev) return prev;
+      const h = hist.current, now = Date.now();
+      const last = h.past[h.past.length - 1];
+      if ((!last || last.data !== prev) && (now - h.lastAt > 1000 || !h.past.length)) {
+        h.past.push({ data: prev, tab: tabRef.current });
+        if (h.past.length > 100) h.past.shift();
+      }
+      h.lastAt = now; h.future = [];
+      h.dropped = recordCount(val) < recordCount(prev);
+      return val;
+    });
+  }, []);
+  const undo = useCallback(function () {
+    const h = hist.current;
+    if (!h.past.length) return;
+    const step = h.past.pop();
+    h.future.push({ data: dataRef.current, tab: step.tab });
+    h.lastAt = 0; h.dropped = false;
+    setRawData(step.data);
+    showNote({ text: "Undid the last change" + (step.tab !== tabRef.current ? " (it was on the " + tabName(step.tab) + " tab)" : "") + ".", redo: true }, 6000);
+  }, []);
+  const redo = useCallback(function () {
+    const h = hist.current;
+    if (!h.future.length) return;
+    const step = h.future.pop();
+    h.past.push({ data: dataRef.current, tab: step.tab });
+    h.lastAt = 0; h.dropped = false;
+    setRawData(step.data);
+    showNote({ text: "Redid the change" + (step.tab !== tabRef.current ? " (on the " + tabName(step.tab) + " tab)" : "") + "." }, 4000);
+  }, []);
+  // After a delete, offer to put it back for a few seconds.
+  useEffect(function () {
+    if (hist.current.dropped) { hist.current.dropped = false; showNote({ text: "Deleted.", undo: true }, 7000); }
+  }, [data]);
+  // Cmd+Z or Ctrl+Z, when the cursor is not in a box (inside a box the browser's own undo applies to the typing).
+  useEffect(function () {
+    function onKey(e) {
+      if (!(e.metaKey || e.ctrlKey) || String(e.key).toLowerCase() !== "z") return;
+      const t = e.target, tag = t && t.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) return;
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    }
+    window.addEventListener("keydown", onKey);
+    return function () { window.removeEventListener("keydown", onKey); };
+  }, [undo, redo]);
   const [syncState, setSyncState] = useState("loading");
   const [fcMonths, setFcMonths] = useState(FCN_DEFAULT);
   const [rpbOpen, setRpbOpen] = useState(false);
@@ -2599,7 +2669,8 @@ export default function Home() {
       if (!res.ok) throw new Error("HTTP " + res.status);
       const json = await res.json();
       if (json.data) {
-        setData(safe(json.data));
+        hist.current = { past: [], future: [], lastAt: 0 };
+        setRawData(safe(json.data));
         setSyncMeta(json.meta);
         setSyncState("saved");
       } else {
@@ -2610,7 +2681,7 @@ export default function Home() {
       setSaveError("Load error: " + (e.message || "Unknown") + ". Check UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN in Vercel Settings.");
       try {
         const local = localStorage.getItem("yachie-gms-local");
-        if (local) setData(safe(JSON.parse(local)));
+        if (local) setRawData(safe(JSON.parse(local)));
       } catch(e2) {}
       setSyncState("error");
     }
@@ -2660,6 +2731,7 @@ export default function Home() {
   const D = safe(data);
   const ag = D.grants.filter((g) => g && g.active);
   const total = ag.reduce((s, g) => s + (+g.totalAward || 0), 0);
+  tabRef.current = tab;
   const TOOL_TABS = ["workday","report","settings"];
   const TABS = [["dashboard","Dashboard"],["grants","Grants"],["people","People"],["research","Research"],["students","Lab Members"],["applications","Applications"],["workday","Workday import"],["report","Quarterly report"],["settings","Settings"]];
 
@@ -2720,7 +2792,10 @@ export default function Home() {
                     <button onClick={handleSignOut} className="underline hover:text-white">Sign out</button>
                   </div>
                 )}
-                <SyncStatus state={syncState} meta={syncMeta} onSync={loadFromServer} onSave={saveToServer} />
+                <SyncStatus state={syncState} meta={syncMeta} onSync={loadFromServer} onSave={saveToServer} onUndo={undo} onRedo={redo}
+                  canUndo={hist.current.past.length > 0} canRedo={hist.current.future.length > 0}
+                  undoTip={hist.current.past.length ? "Undo the last change (" + hist.current.past.length + " step" + (hist.current.past.length === 1 ? "" : "s") + " kept since this page was opened)" : "Nothing to undo yet"}
+                  redoTip={hist.current.future.length ? "Put back what was just undone" : "Nothing to redo"} />
               </div>
             </div>
             <div className="text-blue-300 text-xs mt-1">{ag.length} active grant{ag.length!==1?"s":""} · {D.people.filter((p) => p.active).length} lab members · {f$(total)} total portfolio</div>
@@ -2746,6 +2821,14 @@ export default function Home() {
           </div>
         </div>
         <SyncBar state={syncState} onSync={loadFromServer} onSave={saveToServer} saveError={saveError} />
+        {undoNote && (
+          <div role="status" className="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-lg bg-gray-900 text-white text-sm px-4 py-2 shadow-lg">
+            <span>{undoNote.text}</span>
+            {undoNote.undo && <button onClick={undo} className="font-medium underline">Undo</button>}
+            {undoNote.redo && hist.current.future.length > 0 && <button onClick={redo} className="font-medium underline">Redo</button>}
+            <button aria-label="Dismiss" onClick={() => setUndoNote(null)} className="text-gray-400 hover:text-white">×</button>
+          </div>
+        )}
         <div className="p-4">
           {tab==="dashboard" && <Dashboard data={data} fc={fc} fcMonths={fcMonths} setFcMonths={setFcMonths} />}
           {tab==="grants"    && rpbOpen && <RpbImport part="import" onClose={() => setRpbOpen(false)} data={D} setData={setData} fc0={FC0} makeId={uid} userName={userName} onBackup={backupJson} />}
