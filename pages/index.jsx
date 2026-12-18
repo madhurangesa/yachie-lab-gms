@@ -17,6 +17,8 @@ import Head from "next/head";
 import WorkdayImport from "../components/WorkdayImport";
 import QuarterlyReport from "../components/QuarterlyReport";
 import RpbImport from "../components/RpbImport";
+import Applications from "../components/Applications";
+import RpifSettings from "../components/RpifSettings";
 import {
   AreaChart, Area, LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -132,10 +134,10 @@ const ES = {
   intlMScYr12: 1833, intlMScYr2plus: 1833,
   tuitionEscalation: 0.03,
 };
-const BLANK = { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {} };
+const BLANK = { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {}, programs: [], applications: [], certificates: [], rpifProfile: {} };
 
 function safe(d) {
-  if (!d || typeof d !== "object") return { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {} };
+  if (!d || typeof d !== "object") return { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {}, programs: [], applications: [], certificates: [], rpifProfile: {} };
   return {
     settings:    (d.settings && typeof d.settings === "object") ? d.settings : { ...ES },
     grants:      Array.isArray(d.grants)      ? d.grants      : [],
@@ -150,6 +152,11 @@ function safe(d) {
     // Workday salaries per grant and month (for the report's check), and report notes per quarter
     wdPayroll:   (d.wdPayroll && typeof d.wdPayroll === "object" && !Array.isArray(d.wdPayroll)) ? d.wdPayroll : {},
     reportNotes: (d.reportNotes && typeof d.reportNotes === "object" && !Array.isArray(d.reportNotes)) ? d.reportNotes : {},
+    // Grant applications: funding program cards, planned applications, certificates and the PI's RPIF details
+    programs:     Array.isArray(d.programs)     ? d.programs     : [],
+    applications: Array.isArray(d.applications) ? d.applications : [],
+    certificates: Array.isArray(d.certificates) ? d.certificates : [],
+    rpifProfile:  (d.rpifProfile && typeof d.rpifProfile === "object" && !Array.isArray(d.rpifProfile)) ? d.rpifProfile : {},
   };
 }
 
@@ -2653,7 +2660,7 @@ export default function Home() {
   const ag = D.grants.filter((g) => g && g.active);
   const total = ag.reduce((s, g) => s + (+g.totalAward || 0), 0);
   const TOOL_TABS = ["workday","report","settings"];
-  const TABS = [["dashboard","Dashboard"],["grants","Grants"],["people","People"],["research","Research"],["students","Lab Members"],["workday","Workday import"],["report","Quarterly report"],["settings","Settings"]];
+  const TABS = [["dashboard","Dashboard"],["grants","Grants"],["people","People"],["research","Research"],["students","Lab Members"],["applications","Applications"],["workday","Workday import"],["report","Quarterly report"],["settings","Settings"]];
 
   // What the system holds for one grant in one month, for the Workday comparison.
   // Runs the same forecast the dashboard uses, far enough out to cover today.
@@ -2746,9 +2753,11 @@ export default function Home() {
           {tab==="people"    && <People    data={data} setData={setData} />}
           {tab==="research"  && <Research  data={data} setData={setData} />}
           {tab==="students"  && <Students  data={data} />}
+          {tab==="applications" && <Applications data={D} setData={setData} makeId={uid} cats={CATS} userName={userName} />}
           {tab==="workday"   && <WorkdayImport data={D} setData={setData} cats={CATS} systemMonth={systemMonth} onBackup={backupJson} makeId={uid} userName={userName} />}
           {tab==="report"    && <QuarterlyReport data={D} setData={setData} forecastFn={(n) => forecast(data, n)} fc0={FC0} labName={LAB_NAME} userName={userName} />}
           {tab==="settings"  && <Settings  data={data} setData={setData} userName={userName} setUserName={setUserName} />}
+          {tab==="settings"  && <RpifSettings data={D} setData={setData} makeId={uid} />}
         </div>
       </div>
       <div className="text-center py-3 text-xs text-gray-300 border-t border-gray-100 mt-4">
