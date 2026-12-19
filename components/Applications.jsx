@@ -36,6 +36,10 @@ function AskDelete({ onDelete, what }) {
     </span>
   );
 }
+const STEPS = [["details", "Details"], ["people", "People"], ["costs", "Costs"], ["budget", "Budget and checks"], ["rpif", "RPIF"]];
+function Sum({ label, value, strong }) {
+  return <div className="text-right"><div className="text-xs text-gray-600">{label}</div><div className={"tabular-nums " + (strong ? "text-lg font-semibold text-gray-900" : "text-sm font-medium text-gray-800")}>{value}</div></div>;
+}
 function Note({ level, children }) {
   const tones = { bad: "bg-red-50 border-red-200 text-red-700", warn: "bg-amber-50 border-amber-200 text-amber-800", info: "bg-blue-50 border-blue-200 text-blue-800" };
   return <div className={"border rounded-md px-3 py-1.5 text-sm " + (tones[level] || tones.info)}>{children}</div>;
@@ -272,6 +276,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
   const members = (data.people || []).filter(function (p) { return p && p.active !== false; });
   const certs = Array.isArray(data.certificates) ? data.certificates : [];
   const [pick, setPick] = useState("");
+  const [step, setStep] = useState("details");
   const [addFor, setAddFor] = useState(null);   // cost line that is getting a brand new category
   const [newCat, setNewCat] = useState("");
   function confirmNewCat(costId) {
@@ -336,6 +341,10 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
     saveFile(buildJustificationDocx(app, program, calc, { date: today, by: userName || "" }), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Budget justification - " + fileTitle + ".docx");
   }
   const bad = checks.filter(function (c) { return c.level === "bad"; }).length;
+  const stepAt = Math.max(0, STEPS.findIndex(function (s) { return s[0] === step; }));
+  const stepNote = { people: calc.people.length || "", costs: calc.costs.length || "" };
+  const period = calc.years.length && calc.years[0].from ? calc.years[0].from + " to " + calc.years[N - 1].to : (app.months ? app.months + " months" : "");
+  const statusLabel = (STATUSES.find(function (s) { return s[0] === (app.status || "draft"); }) || STATUSES[0])[1];
   const yearHead = calc.years.map(function (y) { return <th key={y.index} className={TH_R}>{y.label}{y.months < 12 ? " (" + y.months + " mo)" : ""}</th>; });
 
   return (
@@ -345,8 +354,34 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
         <span className="text-xs text-gray-500">Planned applications never change real grant balances. Changes save on their own.</span>
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-lg p-4">
-        <div className={CARD_TITLE + " mb-3"}>Application</div>
+      <div className="bg-white border border-gray-200 rounded-lg px-4 py-3 flex items-end justify-between gap-x-8 gap-y-2 flex-wrap" data-app-summary>
+        <div className="min-w-0">
+          <div className="text-base font-semibold text-gray-900 truncate">{app.title || "Untitled application"}</div>
+          <div className="text-xs text-gray-600">{program ? program.name : "No funding program chosen"}{period ? " · " + period : ""}{" · " + statusLabel}</div>
+        </div>
+        <div className="flex items-end gap-6 flex-wrap">
+          <Sum label="People" value={dollars(calc.sums.personnel)} />
+          <Sum label="Other costs" value={dollars(calc.sums.other)} />
+          <Sum label={"Indirect costs" + (calc.rate ? " (" + pctText(calc.rate) + ")" : "")} value={dollars(calc.sums.indirect)} />
+          <Sum label="Total request" value={dollars(calc.sums.total)} strong />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 flex-wrap" role="tablist" aria-label="Steps of this application">
+        {STEPS.map(function (s, i) {
+          const on = s[0] === step;
+          return (
+            <button key={s[0]} role="tab" aria-selected={on} onClick={() => setStep(s[0])}
+              className={"px-3 py-1.5 text-sm rounded-md border " + (on ? "bg-blue-700 border-blue-700 text-white font-medium" : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50")}>
+              <span className={on ? "text-blue-100" : "text-gray-500"}>{i + 1}</span> {s[1]}{stepNote[s[0]] ? <span className={on ? "text-blue-100" : "text-gray-500"}> ({stepNote[s[0]]})</span> : ""}
+              {s[0] === "budget" && bad > 0 && <span className={"ml-1.5 text-xs rounded-full px-1.5 py-0.5 " + (on ? "bg-white text-red-700" : "bg-red-100 text-red-700")}>{bad} over a limit</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {step === "details" && <div className="bg-white border border-gray-200 rounded-lg p-4">
+        <div className={CARD_TITLE + " mb-3"}>Details</div>
         <div className="grid gap-3 md:grid-cols-4">
           <label className={lab + " md:col-span-2"}>Title<input className={inp} value={app.title || ""} placeholder="Project title" onChange={(e) => upd({ title: e.target.value })} /></label>
           <label className={lab}>Funding program
@@ -362,10 +397,11 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
           <label className={lab}>Sponsor deadline<input type="date" className={inp} value={app.deadline || ""} onChange={(e) => upd({ deadline: e.target.value })} /></label>
           <label className={lab}>Annual salary increase (%)<input type="number" step="0.5" className={inp} value={app.increase} onChange={(e) => upd({ increase: e.target.value })} /></label>
         </div>
+        <label className={lab + " block mt-3"}>Notes<textarea rows={2} className={inp} value={app.notes || ""} onChange={(e) => upd({ notes: e.target.value })} /></label>
         {programs.length === 0 && <div className="mt-3"><Note level="warn">There are no funding programs yet. Add them under Funding programs so the rules can be applied.</Note></div>}
-      </div>
+      </div>}
 
-      <div className="bg-white border border-gray-200 rounded-lg p-4">
+      {step === "people" && <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE + " mb-1"}>People</div>
         <Help>Pick from Lab Members, or add someone to be hired: a postdoc, a graduate student, an undergraduate or staff. The monthly amount is copied in when you add a person (for someone to be hired, the typical amount for that role in the lab), and you can change it here without changing Lab Members. Everyone listed here is also counted in the trainee boxes of the RPIF.</Help>
         <div className="flex items-center gap-2 flex-wrap mb-3">
@@ -410,9 +446,10 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
             </table>
           </div>
         )}
-      </div>
+        {calc.people.length === 0 && <div className="text-sm text-gray-600">No one on this application yet.</div>}
+      </div>}
 
-      <div className="bg-white border border-gray-200 rounded-lg p-4">
+      {step === "costs" && <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className="flex items-center justify-between mb-1">
           <div className={CARD_TITLE}>Other costs</div>
           <button className={btn} onClick={addCost}>+ Add cost</button>
@@ -460,9 +497,10 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
             </table>
           </div>
         )}
-      </div>
+        {calc.costs.length === 0 && <div className="text-sm text-gray-600">No other costs yet.</div>}
+      </div>}
 
-      <div className="bg-white border border-gray-200 rounded-lg p-4">
+      {step === "budget" && <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
           <div className={CARD_TITLE}>Budget</div>
           <div className="flex gap-2 flex-wrap">
@@ -489,9 +527,9 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
           </tbody>
         </table>
         <Help>The Excel file has the same numbers with live formulas, one row per budget line. The Word file is draft justification wording to edit.{calc.form.roundTo > 0 ? " The Sponsor form column is each line as a total for the whole term, rounded to " + dollars(calc.form.roundTo) + "." : ""}</Help>
-      </div>
+      </div>}
 
-      <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
+      {step === "budget" && <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
         <div className={CARD_TITLE}>Rules and checks{bad ? <span className="text-red-600 text-sm font-normal"> · {bad} over a limit</span> : ""}</div>
         {program && (
           <div className="text-xs text-gray-600">
@@ -500,9 +538,9 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
           </div>
         )}
         {checks.map(function (c, i) { return <Note key={i} level={c.level}>{c.text}</Note>; })}
-      </div>
+      </div>}
 
-      <div className="bg-white border border-gray-200 rounded-lg p-4">
+      {step === "rpif" && <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE + " mb-1"}>Certificates for this project</div>
         <Help>Tick the ones this project needs. They come from the Certificates list in Settings and will fill the RPIF.</Help>
         {certs.length === 0 ? <div className="text-sm text-gray-500">No certificates in Settings yet.</div> : (
@@ -520,10 +558,14 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
             })}
           </div>
         )}
-        <label className={lab + " block mt-3"}>Notes<textarea rows={2} className={inp} value={app.notes || ""} onChange={(e) => upd({ notes: e.target.value })} /></label>
-      </div>
+      </div>}
 
-      <RpifBuilder app={app} program={program} calc={calc} data={data} today={today} upd={upd} updRow={updRow} saveFile={saveFile} fileTitle={fileTitle} />
+      {step === "rpif" && <RpifBuilder app={app} program={program} calc={calc} data={data} today={today} upd={upd} updRow={updRow} saveFile={saveFile} fileTitle={fileTitle} />}
+
+      <div className="flex items-center justify-between">
+        {stepAt > 0 ? <button className={btn2} onClick={() => setStep(STEPS[stepAt - 1][0])}>← {STEPS[stepAt - 1][1]}</button> : <span />}
+        {stepAt < STEPS.length - 1 ? <button className={btn} onClick={() => setStep(STEPS[stepAt + 1][0])}>Next: {STEPS[stepAt + 1][1]} →</button> : <span />}
+      </div>
     </div>
   );
 }

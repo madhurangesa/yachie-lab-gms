@@ -62,7 +62,7 @@ export default function RpifBuilder({ app, program, calc, data, today, upd, updR
         <div className={CARD_TITLE}>RPIF</div>
         <button className={btn} disabled={busy || bad.length > 0} onClick={() => make(null)}>{busy ? "Filling..." : "Download filled RPIF (PDF)"}</button>
       </div>
-      <Help>UBC's Research Project Information Form, filled from this application: the PI details and certificates in Settings, the funding program, and the final budget above. It fills the same boxes as the lab's last CIHR form and never signs anything.</Help>
+      <Help>UBC's Research Project Information Form, filled from this application: the PI details and certificates in Settings, the funding program, and the final budget in the Budget step. It fills the same boxes as the lab's last CIHR form and never signs anything.</Help>
 
       <div className="grid gap-3 md:grid-cols-3 mb-4">
         <label className={lab}>Is the sponsor's own application form attached?
@@ -79,7 +79,7 @@ export default function RpifBuilder({ app, program, calc, data, today, upd, updR
       </div>
 
       <div className={SUB_TITLE}>Trainees and staff counted on the form</div>
-      <Help>Everyone in the People list above is counted once, in the box for their role. Change the box here, or choose Not counted. To count someone who is not in Lab Members yet, add them above with "Add someone to be hired".</Help>
+      <Help>Everyone in the People step is counted once, in the box for their role. Change the box here, or choose Not counted. To count someone who is not in Lab Members yet, add them in the People step with "Add someone to be hired".</Help>
       {people.length === 0 ? <div className="text-sm text-gray-500 mb-3">No people on this application yet, so the form will say no trainees are involved.</div> : (
         <div className="overflow-x-auto mb-1">
           <table className="w-full">
