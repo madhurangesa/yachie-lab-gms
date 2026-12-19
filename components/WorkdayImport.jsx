@@ -39,6 +39,7 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
 
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(null);
   const [error, setError] = useState("");
   const [fileName, setFileName] = useState("");
   const [detail, setDetail] = useState(null);     // parsed expense detail
@@ -137,11 +138,12 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
   const newRows = plan ? rowsForBlocks(chosen, fileName, function () { return "preview"; }) : [];
   const newTotal = newRows.reduce(function (s, r) { return s + (+r.monthlyBase || 0); }, 0);
 
-  function handleApply() {
+  function handleApply(sure) {
     if (!plan || untaggedKeys.length || !chosen.length) return;
     const msg = "Write " + newRows.length + " Research line" + (newRows.length === 1 ? "" : "s") + " totalling " + money(newTotal) +
-      " for " + chosen.length + " grant-month" + (chosen.length === 1 ? "" : "s") + "?\n\nA JSON backup downloads first. Earlier Workday imports for the same months are replaced. Lines you entered by hand are not touched.";
-    if (!window.confirm(msg)) return;
+      " for " + chosen.length + " grant-month" + (chosen.length === 1 ? "" : "s") + "? A JSON backup downloads first. Earlier Workday imports for the same months are replaced. Lines you entered by hand are not touched.";
+    if (sure !== true) { setAsk(msg); return; }
+    setAsk(null);
     try { if (onBackup) onBackup(); } catch (e) {}
     const rows = rowsForBlocks(chosen, fileName, makeId);
     const months = {};
@@ -410,7 +412,7 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
           </div>
 
           <div className="mt-4 flex items-center gap-3 flex-wrap">
-            <button onClick={handleApply} disabled={untaggedKeys.length > 0 || chosen.length === 0}
+            <button onClick={() => handleApply(false)} disabled={untaggedKeys.length > 0 || chosen.length === 0}
               className={"font-medium rounded-md px-4 py-2 text-sm text-white " + (untaggedKeys.length > 0 || chosen.length === 0 ? "bg-gray-300 cursor-not-allowed" : "bg-green-700 hover:bg-green-800 cursor-pointer")}>
               Apply: write {newRows.length} line{newRows.length === 1 ? "" : "s"}, {money(newTotal)}
             </button>
@@ -418,6 +420,13 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
             {untaggedKeys.length > 0 && <span className="text-xs text-red-600">{untaggedKeys.length} Workday categor{untaggedKeys.length === 1 ? "y still needs" : "ies still need"} a tag.</span>}
             {untaggedKeys.length === 0 && chosen.length === 0 && <span className="text-xs text-gray-500">Tick at least one month.</span>}
           </div>
+          {ask && (
+            <div role="alert" className="mt-3 flex items-center gap-3 flex-wrap text-sm text-gray-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+              <span className="flex-1 min-w-[260px]">{ask}</span>
+              <button onClick={() => handleApply(true)} className="font-medium rounded-md px-4 py-2 text-sm text-white bg-green-700 hover:bg-green-800">Yes, apply</button>
+              <button onClick={() => setAsk(null)} className="font-medium rounded-md px-4 py-2 text-sm bg-gray-100 text-gray-700 hover:bg-gray-200">Cancel</button>
+            </div>
+          )}
         </div>
       )}
 

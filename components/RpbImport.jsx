@@ -102,6 +102,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
   const today = localToday();
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(null);
   const [error, setError] = useState("");
   const [fileName, setFileName] = useState("");
   const [rpb, setRpb] = useState(null);
@@ -147,7 +148,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
   const codeTaken = !!(draft && grants.some(function (g) { return g && String(g.code || "").toUpperCase() === String(draft.code || "").trim().toUpperCase(); }));
   const canCreate = !!(draft && String(draft.code || "").trim() && draft.startDate && !codeTaken);
 
-  function handleApply() {
+  function handleApply(sure) {
     if (!rpb || !plan) return;
     const isNew = plan.mode === "new";
     if (isNew && !canCreate) return;
@@ -155,8 +156,9 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
     const changes = isNew ? [] : plan.fields.filter(function (f) { return fieldOn[f.key]; });
     const msg = (isNew ? "Create grant " + name : "Update grant " + name + " (" + changes.length + " field change" + (changes.length === 1 ? "" : "s") + ")") +
       (chosenFlows.length ? " and add " + chosenFlows.length + " money-in line" + (chosenFlows.length === 1 ? "" : "s") + " totalling " + money(flowTotal) : "") +
-      "?\n\nA JSON backup downloads first.";
-    if (!window.confirm(msg)) return;
+      "? A JSON backup downloads first.";
+    if (sure !== true) { setAsk(msg); return; }
+    setAsk(null);
     try { if (onBackup) onBackup(); } catch (e) {}
     const record = rpbRecord(rpb, fileName, userName);
     const histLine = { date: rpb.date, batch: rpb.batch, status: rpb.status, total: rpb.total ? rpb.total.final : null, importedAt: record.importedAt, importedBy: userName || "" };
@@ -310,12 +312,19 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <button onClick={handleApply} disabled={plan.mode === "new" && !canCreate}
+            <button onClick={() => handleApply(false)} disabled={plan.mode === "new" && !canCreate}
               className={"font-medium rounded-md px-4 py-2 text-sm text-white " + (plan.mode === "new" && !canCreate ? "bg-gray-300 cursor-not-allowed" : "bg-green-700 hover:bg-green-800")}>
               {plan.mode === "new" ? "Apply: create grant" : "Apply: update " + plan.grant.code}{chosenFlows.length ? " and add " + money(flowTotal) : ""}
             </button>
             <span className="text-xs text-gray-500">The RPB's details are kept on the grant either way.</span>
           </div>
+          {ask && (
+            <div role="alert" className="mt-3 flex items-center gap-3 flex-wrap text-sm text-gray-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+              <span className="flex-1 min-w-[260px]">{ask}</span>
+              <button onClick={() => handleApply(true)} className="font-medium rounded-md px-4 py-2 text-sm text-white bg-green-700 hover:bg-green-800">Yes, apply</button>
+              <button onClick={() => setAsk(null)} className="font-medium rounded-md px-4 py-2 text-sm bg-gray-100 text-gray-700 hover:bg-gray-200">Cancel</button>
+            </div>
+          )}
         </div>
       )}
 
