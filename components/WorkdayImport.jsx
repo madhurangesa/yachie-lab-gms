@@ -162,6 +162,14 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
       const pay = Object.assign({}, (prev.wdPayroll && typeof prev.wdPayroll === "object") ? prev.wdPayroll : {});
       chosen.forEach(function (b) { pay[b.grantId + "|" + b.ym] = Math.round((b.payroll || 0) * 100) / 100; });
       next.wdPayroll = pay;
+      // And per employee, for the "Paid between" panel on the People tab.
+      const payBy = Object.assign({}, (prev.wdPayrollBy && typeof prev.wdPayrollBy === "object") ? prev.wdPayrollBy : {});
+      chosen.forEach(function (b) {
+        const m = {};
+        Object.keys(b.payBy || {}).forEach(function (n) { m[n] = { s: Math.round(b.payBy[n].s * 100) / 100, b: Math.round(b.payBy[n].b * 100) / 100 }; });
+        payBy[b.grantId + "|" + b.ym] = m;
+      });
+      next.wdPayrollBy = payBy;
       next.wdImports = (Array.isArray(prev.wdImports) ? prev.wdImports : []).concat([entry]).slice(-50);
       return next;
     });
