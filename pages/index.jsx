@@ -19,6 +19,7 @@ import QuarterlyReport from "../components/QuarterlyReport";
 import RpbImport from "../components/RpbImport";
 import Applications from "../components/Applications";
 import RpifSettings from "../components/RpifSettings";
+import PaidBetween from "../components/PaidBetween";
 import {
   AreaChart, Area, LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -134,10 +135,10 @@ const ES = {
   intlMScYr12: 1833, intlMScYr2plus: 1833,
   tuitionEscalation: 0.03,
 };
-const BLANK = { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {}, programs: [], applications: [], certificates: [], rpifProfile: {}, budgetCats: [] };
+const BLANK = { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, wdPayrollBy: {}, reportNotes: {}, programs: [], applications: [], certificates: [], rpifProfile: {}, budgetCats: [] };
 
 function safe(d) {
-  if (!d || typeof d !== "object") return { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, reportNotes: {}, programs: [], applications: [], certificates: [], rpifProfile: {}, budgetCats: [] };
+  if (!d || typeof d !== "object") return { settings: { ...ES }, grants: [], inflows: [], people: [], research: [], fellowships: [], actuals: [], wdMap: {}, wdImports: [], wdPayroll: {}, wdPayrollBy: {}, reportNotes: {}, programs: [], applications: [], certificates: [], rpifProfile: {}, budgetCats: [] };
   return {
     settings:    (d.settings && typeof d.settings === "object") ? d.settings : { ...ES },
     grants:      Array.isArray(d.grants)      ? d.grants      : [],
@@ -151,6 +152,8 @@ function safe(d) {
     wdImports:   Array.isArray(d.wdImports)   ? d.wdImports   : [],
     // Workday salaries per grant and month (for the report's check), and report notes per quarter
     wdPayroll:   (d.wdPayroll && typeof d.wdPayroll === "object" && !Array.isArray(d.wdPayroll)) ? d.wdPayroll : {},
+    // Workday salary lines per grant, month and employee, for the "Paid between" panel on the People tab
+    wdPayrollBy: (d.wdPayrollBy && typeof d.wdPayrollBy === "object" && !Array.isArray(d.wdPayrollBy)) ? d.wdPayrollBy : {},
     reportNotes: (d.reportNotes && typeof d.reportNotes === "object" && !Array.isArray(d.reportNotes)) ? d.reportNotes : {},
     // Grant applications: funding program cards, planned applications, certificates and the PI's RPIF details
     programs:     Array.isArray(d.programs)     ? d.programs     : [],
@@ -260,6 +263,42 @@ function payRunFrac(alloc, person, md, grantId, allAllocs) {
   return totalFrac;
 }
 
+// What one person costs one grant in one month. The forecast adds these up, and the
+// "Paid between" panel on the People tab shows them, so the two can never disagree.
+// Returns { total, salary, benefits, tuition }: for students, salary is the stipend the grant pays.
+function personGrantMonth(p, grantId, md, D) {
+  const none = { total: 0, salary: 0, benefits: 0, tuition: 0 };
+  if (!active(p, md)) return none;
+  const allocs = Array.isArray(p.allocations) ? p.allocations : [];
+  // UBC payroll logic: check the allocation on the 15th and on the last day of the month
+  const payFrac = payRunFrac(null, p, md, grantId, allocs);
+  if (!payFrac) return none;
+  // Base monthly: a salary history row covering this month, otherwise the person's base
+  const history = Array.isArray(p.salaryHistory) ? p.salaryHistory : [];
+  const activeRate = history.find((h) => {
+    if (!h || !h.base) return false;
+    if (h.from && md < new Date(h.from + "T00:00:00Z")) return false;
+    if (h.to   && md > new Date(h.to   + "T00:00:00Z")) return false;
+    return true;
+  });
+  const sc = activeRate ? (+activeRate.base || 0) : (+p.baseMonthly || 0);
+  const isStudent = ["PhD Student","MSc Student"].includes(p.role);
+  // Benefits rate: the period's own rate if set, otherwise the person's
+  const benRate = (activeRate && activeRate.benefitsRate) ? +activeRate.benefitsRate : (+p.benefitsRate || 0.21);
+  // Tuition (students only) and fellowship offset
+  const tuition = getTuitionMonthly(p, md, D.settings);
+  const felOff  = getFellowshipOffset(p, md, D.fellowships || []);
+  // Grant pays: stipend minus fellowship stipend (floor 0) + tuition minus fellowship tuition coverage
+  const grantStipend = Math.max(0, sc - felOff.stipend);
+  const grantTuition = felOff.coversTuition ? Math.max(0, tuition - felOff.tuitionAmount) : tuition;
+  const grossCost = isStudent ? (grantStipend + grantTuition) : sc * (p.benefits ? 1 + benRate : 1);
+  return {
+    total: grossCost * payFrac,
+    salary: (isStudent ? grantStipend : sc) * payFrac,
+    benefits: (isStudent ? 0 : (p.benefits ? sc * benRate : 0)) * payFrac,
+    tuition: (isStudent ? grantTuition : 0) * payFrac,
+  };
+}
 function forecast(raw, fcMonths) {
   const D = safe(raw);
   const ag = D.grants.filter((g) => g && g.active);
@@ -274,46 +313,7 @@ function forecast(raw, fcMonths) {
     ag.forEach((g, gi) => {
       let pers = 0, res = 0, inf = 0;
       D.people.forEach((p) => {
-        if (!active(p, md)) return;
-        const allocs = Array.isArray(p.allocations) ? p.allocations : [];
-        // Use UBC payroll logic: check allocation on the 15th and last day of month
-        const payFrac = payRunFrac(null, p, md, g.id, allocs);
-        if (!payFrac) return;
-        // Keep alloc reference for salary history resolution
-        const alloc = allocs.find((a) => {
-          if (!a || a.grantId !== g.id) return false;
-          if (a.from && md < new Date(a.from + "T00:00:00Z")) return false;
-          if (a.to   && md > new Date(a.to   + "T00:00:00Z")) return false;
-          return true;
-        });
-        const frac = 1; // payFrac already incorporates the allocation fraction
-        // Resolve base monthly: check salaryHistory for a matching date range, fallback to baseMonthly
-        const history = Array.isArray(p.salaryHistory) ? p.salaryHistory : [];
-        const activeRate = history.find((h) => {
-          if (!h || !h.base) return false;
-          if (h.from && md < new Date(h.from + "T00:00:00Z")) return false;
-          if (h.to   && md > new Date(h.to   + "T00:00:00Z")) return false;
-          return true;
-        });
-        const baseThisMonth = activeRate ? (+activeRate.base || 0) : (+p.baseMonthly || 0);
-        // Role-based escalation and benefits rates
-        const isStudent  = ["PhD Student","MSc Student"].includes(p.role);
-        const isPostdoc  = p.role === "Postdoc";
-        // Benefits rate: use period-specific rate if set, otherwise fall back to person rate
-        const benRate    = (activeRate && activeRate.benefitsRate) ? +activeRate.benefitsRate : (+p.benefitsRate || 0.21);
-        // No automatic annual escalation — use salary history to record raises manually
-        const sc = baseThisMonth;
-
-        // Tuition (students only) and fellowship offset
-        const tuition = getTuitionMonthly(p, md, D.settings);
-        const felOff  = getFellowshipOffset(p, md, D.fellowships || []);
-        // Grant pays: stipend minus fellowship stipend (floor 0) + tuition minus fellowship tuition coverage
-        const grantStipend  = Math.max(0, sc - felOff.stipend);
-        const grantTuition  = felOff.coversTuition ? Math.max(0, tuition - felOff.tuitionAmount) : tuition;
-        const grossCost     = isStudent
-          ? (grantStipend + grantTuition)
-          : sc * (p.benefits ? 1 + benRate : 1);
-        pers += grossCost * payFrac;
+        pers += personGrantMonth(p, g.id, md, D).total;
       });
       D.research.filter((r) => {
         if (!r || r.grantId !== g.id) return false;
@@ -1749,6 +1749,10 @@ function Grants({ data, setData, fc, onImportRpb }) {
 function People({ data, setData }) {
   const D = safe(data);
   const [form, setForm] = useState(null);
+  const [paidId, setPaidId] = useState(null);
+  const paidPerson = paidId ? D.people.find((p) => p.id === paidId) : null;
+  // Planned salary for one person on one grant in one month: the forecast's own calculation.
+  const plannedFn = (p, grantId, ym) => personGrantMonth(p, grantId, new Date(ym + "-01T00:00:00Z"), D);
   const BP = { name:"",role:"PhD Student",studentStatus:"Domestic",startDate:"",endDate:"",baseMonthly:"",benefits:false,benefitsRate:0.21,allocations:[{grantId:"",fraction:""}],fellowship:"",fellowshipId:"",fellowshipStart:"",notes:"" };
 
   function savePerson() {
@@ -1818,6 +1822,7 @@ function People({ data, setData }) {
 
   return (
     <div className="space-y-4">
+      {paidPerson && <PaidBetween person={paidPerson} data={D} setData={setData} plannedFn={plannedFn} fc0={FC0} onClose={() => setPaidId(null)} />}
       <Card>
         <SH title="Lab personnel & allocations" action={<Btn onClick={() => setForm({...BP})}>+ Add person</Btn>} />
         <p className="text-xs text-gray-400 mb-3">Base monthly = current salary or stipend. Annual increase applies from April 2025 forward only — not backdated.</p>
@@ -2025,6 +2030,7 @@ function People({ data, setData }) {
                     </td>
                     <td className="py-2 pr-3 text-xs text-gray-500">{p.fellowship||"—"}</td>
                     <td className="py-2 whitespace-nowrap">
+                      <Btn onClick={() => { setPaidId(p.id); window.scrollTo({ top: 0, behavior: "smooth" }); }} v="ghost" sm>Paid</Btn>
                       <Btn onClick={() => setForm({...p})} v="ghost" sm>Edit</Btn>
                       <RowDelete onDelete={() => deletePerson(p.id)} what="this person" />
                     </td>
