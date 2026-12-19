@@ -872,9 +872,10 @@ const SC_PERSON_BLANK = { id:"", name:"", role:"PhD Student", studentStatus:"Dom
 function ScenarioPanel({ data, fc, scenarioPeople, setScenarioPeople, scenarioLabel, setScenarioLabel }) {
   const D = safe(data);
   const [form, setForm] = useState(null);
+  const [err, setErr] = useState(null);
 
   function saveScPerson() {
-    if (!form.role || !form.startDate || !form.baseMonthly) return alert("Role, start date and base monthly required.");
+    if (!form.role || !form.startDate || !form.baseMonthly) return setErr({ t: "Role, start date and base monthly are required.", f: form });
     const entry = {...form, id: form.id || uid()};
     if (form.id && scenarioPeople.find((p) => p.id === form.id)) {
       setScenarioPeople(scenarioPeople.map((p) => p.id === form.id ? entry : p));
@@ -1030,7 +1031,7 @@ function ScenarioPanel({ data, fc, scenarioPeople, setScenarioPeople, scenarioLa
                 <input type="number" min="0" max="1" step="0.1" className="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:outline-none" value={form.fraction} onChange={(e)=>setForm((f)=>({...f,fraction:e.target.value}))}/></div>
             </div>
             <div className="flex gap-2">
-              <button onClick={saveScPerson} className="px-4 py-2 rounded-md text-sm font-medium bg-amber-700 text-white hover:bg-amber-800">Add to scenario</button>
+              <FormError err={err} f={form} /><button onClick={saveScPerson} className="px-4 py-2 rounded-md text-sm font-medium bg-amber-700 text-white hover:bg-amber-800">Add to scenario</button>
               <button onClick={()=>setForm(null)} className="px-4 py-2 rounded-md text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">Cancel</button>
             </div>
           </div>
@@ -1646,6 +1647,7 @@ function ActualsPanel({ grantId, data, fc, setData, onClose }) {
 function Grants({ data, setData, fc, onImportRpb }) {
   const D = safe(data);
   const [form, setForm] = useState(null);
+  const [err, setErr] = useState(null);
   const [infForm, setInfForm] = useState(null);
   const [expandedGrant, setExpandedGrant] = useState(null);
   const [gq, setGq] = useState("");
@@ -1655,7 +1657,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
   const BG = { code:"",funder:"",fullName:"",type:"Operating",startDate:"",endDate:"",totalAward:"",idcRate:0.25,idcExempt:false,notes:"" };
 
   function saveGrant() {
-    if (!form.code||!form.startDate||!form.totalAward) return alert("Grant code, start date and total award required.");
+    if (!form.code||!form.startDate||!form.totalAward) return setErr({ t: "Grant code, start date and total award are required.", f: form });
     if (form.id) {
       setData(function(prev) { var s=safe(prev); s.grants=s.grants.map(function(g){return g.id===form.id?form:g;}); return s; });
     } else {
@@ -1664,7 +1666,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
     setForm(null);
   }
   function saveInflow() {
-    if (!infForm.grantId||!infForm.date||!infForm.amount) return alert("Grant, date and amount required.");
+    if (!infForm.grantId||!infForm.date||!infForm.amount) return setErr({ t: "Grant, date and amount are required.", f: infForm });
     if (infForm.id) {
       setData(function(prev) { var s=safe(prev); s.inflows=s.inflows.map(function(i){return i.id===infForm.id?infForm:i;}); return s; });
     } else {
@@ -1789,7 +1791,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
                 <FL label="Max total direct ($)"><Inp type="number" value={(form.caps||{}).total||""} onChange={(e) => setForm((f) => ({...f,caps:{...(f.caps||{}),total:e.target.value}}))} placeholder="e.g. 450000"/></FL>
               </div>
             </div>
-            <div className="flex gap-2"><Btn onClick={saveGrant}>Save</Btn><Btn onClick={() => setForm(null)} v="secondary">Cancel</Btn></div>
+            <FormError err={err} f={form} /><div className="flex gap-2"><Btn onClick={saveGrant}>Save</Btn><Btn onClick={() => setForm(null)} v="secondary">Cancel</Btn></div>
           </div>
         )}
         <SearchBox value={gq} onChange={setGq} placeholder="Search grants or funders" />
@@ -1855,7 +1857,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
               <FL label="Amount ($) *"><Inp type="number" value={infForm.amount} onChange={(e) => setInfForm((f) => ({...f,amount:e.target.value}))} /></FL>
               <FL label="Notes"><Inp value={infForm.notes||""} onChange={(e) => setInfForm((f) => ({...f,notes:e.target.value}))} /></FL>
             </div>
-            <div className="flex gap-2"><Btn onClick={saveInflow}>Save</Btn><Btn onClick={() => setInfForm(null)} v="secondary">Cancel</Btn></div>
+            <FormError err={err} f={infForm} /><div className="flex gap-2"><Btn onClick={saveInflow}>Save</Btn><Btn onClick={() => setInfForm(null)} v="secondary">Cancel</Btn></div>
           </div>
         )}
         <table className="w-full text-sm tabular-nums">
@@ -1900,6 +1902,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
 function People({ data, setData }) {
   const D = safe(data);
   const [form, setForm] = useState(null);
+  const [err, setErr] = useState(null);
   const [paidId, setPaidId] = useState(null);
   const [q, setQ] = useState("");
   const [openRow, setOpenRow] = useState(null);
@@ -1910,7 +1913,7 @@ function People({ data, setData }) {
   const BP = { name:"",role:"PhD Student",studentStatus:"Domestic",startDate:"",endDate:"",baseMonthly:"",benefits:false,benefitsRate:0.21,allocations:[{grantId:"",fraction:""}],fellowship:"",fellowshipId:"",fellowshipStart:"",notes:"" };
 
   function savePerson() {
-    if (!form.name||!form.startDate||!form.baseMonthly) return alert("Name, start date and monthly base required.");
+    if (!form.name||!form.startDate||!form.baseMonthly) return setErr({ t: "Name, start date and monthly base are required.", f: form });
     // Validate: check no single month in the forecast exceeds 100% allocation
     // (rows with different date ranges are fine to both be 100%)
     const FC_START_DATE = new Date("2025-04-01T00:00:00Z");
@@ -1929,7 +1932,7 @@ function People({ data, setData }) {
         break;
       }
     }
-    if (overlapError) return alert("Allocation overlap: " + overlapError + " — must not exceed 100% in any single month.");
+    if (overlapError) return setErr({ t: "Allocation overlap: " + overlapError + ". It must not exceed 100% in any single month.", f: form });
     if (form.id) {
       setData(function(prev) { var s=safe(prev); s.people=s.people.map(function(p){return p.id===form.id?form:p;}); return s; });
     } else {
@@ -2107,7 +2110,7 @@ function People({ data, setData }) {
               <Btn onClick={addSalaryHistory} v="secondary" sm>+ Add salary period</Btn>
               <span className="text-xs text-gray-400 ml-2">Leave benefits rate blank to inherit from the person's current rate</span>
             </div>
-            <div className="flex gap-2"><Btn onClick={savePerson}>Save</Btn><Btn onClick={() => setForm(null)} v="secondary">Cancel</Btn></div>
+            <FormError err={err} f={form} /><div className="flex gap-2"><Btn onClick={savePerson}>Save</Btn><Btn onClick={() => setForm(null)} v="secondary">Cancel</Btn></div>
           </div>
         )}
         <SearchBox value={q} onChange={setQ} placeholder="Search people, roles or grants" />
@@ -2225,6 +2228,7 @@ function People({ data, setData }) {
 function Research({ data, setData }) {
   const D = safe(data);
   const [form, setForm] = useState(null);
+  const [err, setErr] = useState(null);
   const [filter, setFilter] = useState("");
   const [monthFilter, setMonthFilter] = useState("");
   const [grantFilter, setGrantFilter] = useState("");
@@ -2234,7 +2238,7 @@ function Research({ data, setData }) {
   function openNewForm() { setForm({...BR, grantId: grantFilter || ""}); }
 
   function saveResearch() {
-    if (!form.grantId||!form.category||!form.monthlyBase) return alert("Grant, category and monthly base required.");
+    if (!form.grantId||!form.category||!form.monthlyBase) return setErr({ t: "Grant, category and monthly base are required.", f: form });
     if (form.id) {
       setData(function(prev) { var s=safe(prev); s.research=s.research.map(function(r){return r.id===form.id?form:r;}); return s; });
     } else {
@@ -2297,7 +2301,7 @@ function Research({ data, setData }) {
               <FL label="To month (YYYY-MM, blank = ongoing)"><Inp type="month" value={form.to||""} onChange={(e) => setForm((f) => ({...f,to:e.target.value}))} /></FL>
               <FL label="Notes"><Inp value={form.notes||""} onChange={(e) => setForm((f) => ({...f,notes:e.target.value}))} /></FL>
             </div>
-            <div className="flex gap-2"><Btn onClick={saveResearch}>Save</Btn><Btn onClick={() => setForm(null)} v="secondary">Cancel</Btn></div>
+            <FormError err={err} f={form} /><div className="flex gap-2"><Btn onClick={saveResearch}>Save</Btn><Btn onClick={() => setForm(null)} v="secondary">Cancel</Btn></div>
           </div>
         )}
         {/* Grant filter buttons */}
@@ -2576,10 +2580,11 @@ function Students({ data }) {
 function FellowshipRegistry({ data, setData }) {
   const D = safe(data);
   const [form, setForm] = useState(null);
+  const [err, setErr] = useState(null);
   const BF = { name:"", stipendMonthly:"", coversTuition:false, tuitionAmount:"", maxMonths:"24", notes:"" };
 
   function saveFellowship() {
-    if (!form.name || !form.stipendMonthly) return alert("Name and monthly stipend required.");
+    if (!form.name || !form.stipendMonthly) return setErr({ t: "Name and monthly stipend are required.", f: form });
     if (form.id) {
       setData(function(prev) { var s=safe(prev); s.fellowships=s.fellowships.map(function(f){return f.id===form.id?form:f;}); return s; });
     } else {
@@ -2628,7 +2633,7 @@ function FellowshipRegistry({ data, setData }) {
             </FL>
           </div>
           <div className="flex gap-2">
-            <Btn onClick={saveFellowship}>Save</Btn>
+            <FormError err={err} f={form} /><Btn onClick={saveFellowship}>Save</Btn>
             <Btn onClick={() => setForm(null)} v="secondary">Cancel</Btn>
           </div>
         </div>
@@ -2666,7 +2671,15 @@ function FellowshipRegistry({ data, setData }) {
   );
 }
 
+function FormError({ err, f }) {
+  // Shown beside Save. It goes away as soon as the form is edited, because the form object changes.
+  if (!err || err.f !== f) return null;
+  return <div role="alert" className="w-full text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-1.5 mb-2">{err.t}</div>;
+}
+
 function Settings({ data, setData, userName, setUserName }) {
+  const [ioMsg, setIoMsg] = useState(null);
+  const [askClear, setAskClear] = useState(false);
   const D = safe(data);
   const s = D.settings;
   const fileRef = useRef();
@@ -2696,9 +2709,9 @@ function Settings({ data, setData, userName, setUserName }) {
         const parsed = JSON.parse(ev.target.result);
         if (!parsed.grants || !parsed.people) throw new Error("Invalid");
         setData(safe(parsed));
-        alert("Data imported successfully.");
+        setIoMsg({ ok: true, t: "Data imported from " + file.name + ". Use Undo in the header to go back." });
       } catch(err) {
-        alert("Could not read file. Make sure it is a GMS export JSON.");
+        setIoMsg({ ok: false, t: "Could not read " + file.name + ". Make sure it is a GMS export JSON." });
       }
     };
     reader.readAsText(file);
@@ -2743,6 +2756,7 @@ function Settings({ data, setData, userName, setUserName }) {
             <Btn onClick={() => fileRef.current && fileRef.current.click()} v="secondary">Import JSON</Btn>
           </div>
         </div>
+        {ioMsg && <div role={ioMsg.ok ? "status" : "alert"} className={"mt-3 text-sm border rounded-md px-3 py-1.5 " + (ioMsg.ok ? "text-green-800 bg-green-50 border-green-200" : "text-red-700 bg-red-50 border-red-200")}>{ioMsg.t}</div>}
       </Card>
       <Card>
         <SH title="Tuition rates (monthly — annual divided by 12)"
@@ -2765,7 +2779,13 @@ function Settings({ data, setData, userName, setUserName }) {
       <FellowshipRegistry data={data} setData={setData} />
       <Card className="border-red-200">
         <SH title="Reset" />
-        <Btn onClick={() => { if (window.confirm("Clear ALL data?")) setData({...BLANK}); }} v="danger">Clear everything</Btn>
+        {!askClear ? <Btn onClick={() => setAskClear(true)} v="danger">Clear everything</Btn> : (
+          <div role="alert" className="flex items-center gap-3 flex-wrap text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+            <span>Clear all grants, people, research lines and settings? Undo in the header brings them back until you refresh or sign out.</span>
+            <Btn onClick={() => { setAskClear(false); setData({...BLANK}); }} v="danger">Yes, clear everything</Btn>
+            <Btn onClick={() => setAskClear(false)} v="secondary">No, keep my data</Btn>
+          </div>
+        )}
       </Card>
     </div>
   );

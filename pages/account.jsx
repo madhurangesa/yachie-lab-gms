@@ -40,6 +40,7 @@ export default function Account() {
   const [newName, setNewName] = useState("");
   const [newRole, setNewRole] = useState("member");
   const [adminMsg, setAdminMsg] = useState(null);
+  const [askUser, setAskUser] = useState(null); // { u, kind: "reset" | "remove" }
   const [inviteLink, setInviteLink] = useState(null);
   const [copied, setCopied] = useState(false);
 
@@ -94,7 +95,7 @@ export default function Account() {
   }
 
   async function handleReset(username) {
-    if (!window.confirm("Reset the password for " + username + "? Their current password stops working and you get a new one-time link to send them.")) return;
+    setAskUser(null);
     setAdminMsg(null); setInviteLink(null);
     const r = await post({ action: "resetUser", username: username });
     if (r.ok) { setUsers(r.json.users); showInvite(r.json.username, r.json.invite); }
@@ -102,7 +103,7 @@ export default function Account() {
   }
 
   async function handleRemove(username) {
-    if (!window.confirm("Remove the account " + username + "? They will no longer be able to sign in.")) return;
+    setAskUser(null);
     setAdminMsg(null); setInviteLink(null);
     const r = await post({ action: "removeUser", username: username });
     if (r.ok) setUsers(r.json.users);
@@ -190,9 +191,19 @@ export default function Account() {
                           {u.hasPassword ? "Active" : u.invitePending ? "Invite sent" : "Invite expired"}
                         </td>
                         <td style={{ padding: "8px 4px", textAlign: "right", whiteSpace: "nowrap" }}>
-                          {!isMe && <button onClick={function () { handleReset(u.username); }} style={btnGrey}>Reset password</button>}
+                          {!isMe && <button onClick={function () { setAskUser({ u: u.username, kind: "reset" }); }} style={btnGrey}>Reset password</button>}
                           {!isMe && <span> </span>}
-                          {!isMe && <button onClick={function () { handleRemove(u.username); }} style={btnRed}>Remove</button>}
+                          {!isMe && <button onClick={function () { setAskUser({ u: u.username, kind: "remove" }); }} style={btnRed}>Remove</button>}
+                        {askUser && askUser.u === u.username && (
+                          <div role="alert" style={{ marginTop: 8, whiteSpace: "normal", textAlign: "left", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 6, padding: "8px 10px", fontSize: 13, color: "#374151", maxWidth: 380, marginLeft: "auto" }}>
+                            <div style={{ marginBottom: 6 }}>{askUser.kind === "reset"
+                              ? "Reset the password for " + u.username + "? Their current password stops working and you get a new one-time link to send them."
+                              : "Remove the account " + u.username + "? They will no longer be able to sign in."}</div>
+                            <button onClick={function () { if (askUser.kind === "reset") handleReset(u.username); else handleRemove(u.username); }} style={askUser.kind === "reset" ? btnGrey : btnRed}>{askUser.kind === "reset" ? "Yes, reset" : "Yes, remove"}</button>
+                            <span> </span>
+                            <button onClick={function () { setAskUser(null); }} style={btnGrey}>Cancel</button>
+                          </div>
+                        )}
                         </td>
                       </tr>
                     );
