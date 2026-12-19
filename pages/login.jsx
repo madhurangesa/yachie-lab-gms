@@ -17,7 +17,7 @@ function Field({ text, value, onChange, type, placeholder, autoFocus, autoComple
   return (
     <div>
       <label style={label}>{text}</label>
-      <input type={type || "text"} value={value} onChange={onChange} placeholder={placeholder || ""}
+      <input aria-label={text} type={type || "text"} value={value} onChange={onChange} placeholder={placeholder || ""}
         autoFocus={!!autoFocus} autoComplete={autoComplete || "off"} required style={box} />
     </div>
   );

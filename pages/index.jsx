@@ -509,7 +509,9 @@ function Fact({ label, children }) {
   return <div><div className="text-xs text-gray-500">{label}</div><div className="text-sm text-gray-800">{children || "—"}</div></div>;
 }
 function FL({ label, children }) {
-  return <div><label className="block text-xs text-gray-500 mb-1">{label}</label>{children}</div>;
+  // The label text is also given to the control inside, so screen readers and voice control can name it.
+  const one = React.isValidElement(children) && (children.type === Inp || children.type === Sel || children.type === "input" || children.type === "select" || children.type === "textarea") && !children.props["aria-label"];
+  return <div><label className="block text-xs text-gray-500 mb-1">{label}</label>{one ? React.cloneElement(children, { "aria-label": String(label).replace(/\s*\*$/, "") }) : children}</div>;
 }
 function Inp({ className = "", ...p }) {
   return <input className={`w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:border-blue-400 ${className}`} {...p} />;
@@ -676,12 +678,13 @@ function recordCount(d) {
   return n;
 }
 function SyncStatus({ state, meta, onSync, onSave, onUndo, onRedo, canUndo, canRedo, undoTip, redoTip }) {
-  const dot = state==="saved"?"bg-green-400":state==="saving"?"bg-yellow-400 animate-pulse":state==="unsaved"?"bg-orange-400":state==="error"?"bg-red-400":"bg-gray-300 animate-pulse";
+  const dot = state==="saved"?"bg-green-400":state==="saving"?"bg-yellow-400 animate-pulse":state==="unsaved"?"bg-orange-400":state==="error"||state==="conflict"?"bg-red-400":"bg-gray-300 animate-pulse";
   const time = meta && meta.savedAt ? new Date(meta.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
   const msg = state==="saved" ? "Saved" + (time ? " " + time : "")
     : state==="saving" ? "Saving..."
     : state==="unsaved" ? "Unsaved changes"
     : state==="error" ? "Save failed"
+    : state==="conflict" ? "Not saved: someone else saved first"
     : "Loading...";
   const tip = state==="saved" && meta ? "Saved to cloud by " + meta.savedBy + " at " + dateTime(meta.savedAt) : state==="unsaved" ? "Saves on its own in a couple of seconds" : "";
   return (
@@ -689,7 +692,7 @@ function SyncStatus({ state, meta, onSync, onSave, onUndo, onRedo, canUndo, canR
       <span className="inline-flex items-center gap-1.5" title={tip}><span className={"w-2 h-2 rounded-full flex-shrink-0 " + dot} />{msg}</span>
       <button onClick={onUndo} disabled={!canUndo} title={undoTip} className="underline hover:text-white disabled:opacity-40 disabled:no-underline">Undo</button>
       <button onClick={onRedo} disabled={!canRedo} title={redoTip} className="underline hover:text-white disabled:opacity-40 disabled:no-underline">Redo</button>
-      <button onClick={onSave} disabled={state==="saving"} className="underline hover:text-white disabled:opacity-50">Save now</button>
+      <button onClick={() => onSave()} disabled={state==="saving" || state==="conflict"} className="underline hover:text-white disabled:opacity-50">Save now</button>
       <button onClick={onSync} className="underline hover:text-white">Refresh from cloud</button>
     </div>
   );
@@ -1187,20 +1190,29 @@ function Dashboard({ data, fc, fcMonths, setFcMonths, goTab }) {
   const tabs = [["portfolio","Portfolio balance"],["pergrant","Per-grant"],["burn","Monthly burn"],["idc","IDC breakdown"],["cashflow","Cash flow"]];
   const attention = needsAttention(D, fc);
   const endLabel = fc.length ? monthName(fc.length - 1) : "";
+  // The month we are in, as a position in the forecast. Months before it are the plan for the past, not Workday actuals.
+  const nowIdx = monthsFromStart(new Date().toISOString().slice(0, 10));
+  const nowRow = nowIdx >= 0 && nowIdx < fc.length ? fc[nowIdx] : null;
+  const sumNow = function (k) { return nowRow ? Math.round(visibleAg.reduce(function (t, g) { return t + (nowRow[k + ag.indexOf(g)] || 0); }, 0)) : null; };
+  const thisMonth = function (k, rest) { const v = sumNow(k); return (v === null ? "" : "this month " + f$(v) + " · ") + rest; };
+  const balNow = sumNow("b");
+  let wdThrough = "";
+  (D.wdImports || []).forEach(function (im) { Object.keys((im && im.months) || {}).forEach(function (key) { const ym = key.split("|")[1] || ""; if (ym > wdThrough) wdThrough = ym; }); });
+  const wdThroughLabel = wdThrough ? new Date(wdThrough + "-01T00:00:00Z").toLocaleDateString("en-US", { year: "numeric", month: "short", timeZone: "UTC" }) : "";
   return (
     <div className="space-y-4">
       <NeedsAttention items={attention} goTab={goTab} />
       <div className="flex gap-3 flex-wrap items-start">
         <Metric label="Total portfolio" value={f$(totalAward)} sub={visibleAg.length + " of " + ag.length + " grant" + (ag.length!==1?"s":"") + (excludedGrants.length > 0 ? " shown" : "")} />
-        <Metric label="Avg monthly personnel" value={f$(avgPersonnel)} sub="salaries + benefits + tuition" />
-        <Metric label="Avg monthly research" value={f$(avgResearch)} sub="non-personnel direct costs" />
-        <Metric label="Avg monthly IDC" value={f$(avgIDC)} sub="indirect costs charged" />
-        <Metric label={"Balance at " + fc.length + "mo"} value={f$(lastBal)} sub={"end of forecast, " + endLabel} warn={lastBal<0} />
+        <Metric label="Avg monthly personnel" value={f$(avgPersonnel)} sub={thisMonth("p", "salaries, benefits, tuition")} />
+        <Metric label="Avg monthly research" value={f$(avgResearch)} sub={thisMonth("r", "non-personnel direct costs")} />
+        <Metric label="Avg monthly IDC" value={f$(avgIDC)} sub={thisMonth("idc", "indirect costs charged")} />
+        <Metric label={"Balance at " + fc.length + "mo"} value={f$(lastBal)} sub={(balNow === null ? "" : "from " + f$(balNow) + " this month · ") + "end of forecast, " + endLabel} warn={lastBal<0} />
         <div className="flex-shrink-0 pt-1 space-y-1">
           <div className="flex items-center gap-3 bg-white border border-gray-200 rounded-lg px-3 py-2">
             <span className="text-xs text-gray-500 whitespace-nowrap">Forecast</span>
             <input
-              type="range"
+              type="range" aria-label="Forecast length in months"
               min="6"
               max="60"
               step="6"
@@ -1226,6 +1238,11 @@ function Dashboard({ data, fc, fcMonths, setFcMonths, goTab }) {
           {tabs.map(([k,l]) => (
             <button key={k} onClick={() => setTab(k)} className={"px-3 py-1.5 rounded-md text-xs font-medium " + (tab===k?"bg-blue-700 text-white":"bg-gray-100 text-gray-600 hover:bg-gray-200")}>{l}</button>
           ))}
+        </div>
+        <div className="text-xs text-gray-600 -mt-2 mb-3" data-actuals-note>
+          {wdThroughLabel
+            ? "Forecast from the plan in Grants, People and Research. Research costs are Workday actuals through " + wdThroughLabel + " for the months imported. Salaries always come from the plan."
+            : "Forecast from the plan in Grants, People and Research. No Workday import yet, so no figure here is an actual."}
         </div>
         {tab==="portfolio" && (() => {
           // Build filtered chart data excluding unchecked grants
@@ -1275,6 +1292,10 @@ function Dashboard({ data, fc, fcMonths, setFcMonths, goTab }) {
                   <YAxis tickFormatter={fk} tick={{ fontSize:10 }} width={52} />
                   <Tooltip content={<TT />} />
                   <ReferenceLine y={0} stroke="#E24B4A" strokeDasharray="5 3" strokeWidth={1.5} />
+                  {nowIdx > 0 && nowRow && (
+                    <ReferenceLine x={nowRow.label} stroke="#4b5563" strokeDasharray="2 3" strokeWidth={1}
+                      label={{ value: "Today", position: "insideTopRight", fontSize: 10, fill: "#4b5563" }} />
+                  )}
                   {filteredBankrupt > 0 && (
                     <ReferenceLine x={filteredData[filteredBankrupt]?.label}
                       stroke="#E24B4A" strokeWidth={2}
@@ -1572,13 +1593,13 @@ function ActualsPanel({ grantId, data, fc, setData, onClose }) {
   }
 
   return (
-    <div className="mt-4 border border-green-200 rounded-lg overflow-hidden">
-      <div className="bg-green-700 text-white px-4 py-2 flex items-center justify-between">
+    <div className="mt-4 border border-gray-200 rounded-lg overflow-hidden">
+      <div className="bg-gray-100 text-gray-900 px-4 py-2 border-b border-gray-200 flex items-center justify-between">
         <div>
-          <span className="text-sm font-medium">{g.code} — Actuals vs Forecast</span>
-          <span className="text-xs text-green-200 ml-3">Enter total spend per month from Workday</span>
+          <span className="text-sm font-medium">{g.code}: actuals and forecast</span>
+          <span className="text-xs text-gray-600 ml-3">Enter total spend per month from Workday</span>
         </div>
-        <button onClick={onClose} className="text-green-200 hover:text-white text-xs px-2 py-0.5 border border-green-500 rounded">Close</button>
+        <button onClick={onClose} className="text-gray-700 bg-white hover:bg-gray-50 text-xs px-2 py-0.5 border border-gray-300 rounded">Close</button>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm tabular-nums">
@@ -1703,28 +1724,28 @@ function Grants({ data, setData, fc, onImportRpb }) {
           if (!g) return null;
           const fyRows = getFYBreakdown(data, expandedGrant, fc || []);
           return (
-            <div className="mb-4 border border-blue-200 rounded-lg overflow-hidden">
-              <div className="bg-blue-700 text-white px-4 py-2 flex items-center justify-between">
-                <span className="text-sm font-medium">{g.code} — Fiscal Year Breakdown (Apr–Mar)</span>
-                <button onClick={() => { setExpandedGrant(null); setExpandedFYSection({}); }} className="text-blue-200 hover:text-white text-xs px-2 py-0.5 border border-blue-500 rounded">Close</button>
+            <div className="mb-4 border border-gray-200 rounded-lg overflow-hidden">
+              <div className="bg-gray-100 text-gray-900 px-4 py-2 border-b border-gray-200 flex items-center justify-between">
+                <span className="text-sm font-medium">{g.code}: FY breakdown (April to March)</span>
+                <button onClick={() => { setExpandedGrant(null); setExpandedFYSection({}); }} className="text-gray-700 bg-white hover:bg-gray-50 text-xs px-2 py-0.5 border border-gray-300 rounded">Close</button>
               </div>
               {fyRows.length === 0 && <div className="p-4 text-xs text-gray-400">No forecast data available.</div>}
               {fyRows.map((fy) => (
-                <div key={fy.fy} className="border-b border-blue-100 last:border-0">
-                  <div className="flex gap-2 flex-wrap items-center px-4 py-2 bg-blue-50">
-                    <span className="text-xs font-medium text-blue-800 w-16">{fy.fy}</span>
+                <div key={fy.fy} className="border-b border-gray-100 last:border-0">
+                  <div className="flex gap-2 flex-wrap items-center px-4 py-2 bg-gray-50">
+                    <span className="text-xs font-medium text-gray-800 w-16">{fy.fy}</span>
                     <button onClick={() => setExpandedFYSection((prev) => ({...prev, [expandedGrant+fy.fy]: prev[expandedGrant+fy.fy]==="personnel"?null:"personnel"}))}
-                      className={"text-xs px-2 py-1 rounded border " + (expandedFYSection[expandedGrant+fy.fy]==="personnel" ? "bg-blue-700 text-white border-blue-700" : "bg-white text-blue-600 border-blue-300")}>
+                      className={"text-xs px-2 py-1 rounded border " + (expandedFYSection[expandedGrant+fy.fy]==="personnel" ? "bg-blue-700 text-white border-blue-700" : "bg-white text-gray-700 border-gray-300")}>
                       Personnel {f$(fy.personnel)}
                     </button>
                     <button onClick={() => setExpandedFYSection((prev) => ({...prev, [expandedGrant+fy.fy]: prev[expandedGrant+fy.fy]==="research"?null:"research"}))}
-                      className={"text-xs px-2 py-1 rounded border " + (expandedFYSection[expandedGrant+fy.fy]==="research" ? "bg-green-700 text-white border-green-700" : "bg-white text-green-600 border-green-300")}>
+                      className={"text-xs px-2 py-1 rounded border " + (expandedFYSection[expandedGrant+fy.fy]==="research" ? "bg-blue-700 text-white border-blue-700" : "bg-white text-gray-700 border-gray-300")}>
                       Research {f$(fy.research)}
                     </button>
                     <span className="text-xs text-gray-500">IDC {f$(fy.idc)}</span>
                     <span className="text-xs font-medium text-gray-800">Forecast {f$(fy.total)}</span>
-                    <span className="text-xs text-green-700">Inflows {f$(fy.inflows)}</span>
-                    <span className={"text-xs font-medium " + (fy.net>=0?"text-green-700":"text-red-600")}>Net {fy.net>=0?"+":""}{f$(fy.net)}</span>
+                    <span className="text-xs text-gray-700">Inflows {f$(fy.inflows)}</span>
+                    <span className={"text-xs font-medium " + (fy.net>=0?"text-gray-800":"text-red-600")}>Net {fy.net>=0?"+":""}{f$(fy.net)}</span>
                     {fy.actualTotal !== null && (
                       <span className="text-xs text-gray-400 mx-1">|</span>
                     )}
@@ -1732,7 +1753,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
                       <span className="text-xs font-medium text-gray-700">Actual {f$(fy.actualTotal)}</span>
                     )}
                     {fy.variance !== null && (
-                      <span className={"text-xs font-medium px-1.5 py-0.5 rounded " + (Math.abs(fy.variance) < 500 ? "bg-green-100 text-green-700" : fy.variance > 0 ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700")}>
+                      <span className={"text-xs font-medium px-1.5 py-0.5 rounded " + (Math.abs(fy.variance) < 500 ? "bg-gray-100 text-gray-700" : fy.variance > 0 ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700")}>
                         {fy.variance > 0 ? "+" : ""}{f$(fy.variance)} vs forecast
                       </span>
                     )}
@@ -1742,7 +1763,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
                       {Object.entries(fy.people).sort((a,b)=>b[1]-a[1]).map(([name,cost]) => (
                         <div key={name} className="flex justify-between py-1 border-b border-gray-50 text-xs">
                           <span className="text-blue-700">&#8627; {name}</span>
-                          <span className="font-medium text-blue-800">{f$(Math.round(cost))}</span>
+                          <span className="font-medium text-gray-800">{f$(Math.round(cost))}</span>
                         </div>
                       ))}
                     </div>
@@ -1763,8 +1784,8 @@ function Grants({ data, setData, fc, onImportRpb }) {
           );
         })()}
         {form && (
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-            <div className="font-medium text-blue-800 mb-3 text-sm">{form.id?"Edit grant":"New grant"}</div>
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-4">
+            <div className="font-medium text-gray-800 mb-3 text-sm">{form.id?"Edit grant":"New grant"}</div>
             <div className="grid gap-3 mb-3" style={{ gridTemplateColumns:"repeat(auto-fill,minmax(185px,1fr))" }}>
               <FL label="Grant ID *"><Inp value={form.code} onChange={(e) => setForm((f) => ({...f,code:e.target.value}))} placeholder="e.g. CIHR-2025" /></FL>
               <FL label="Funder *"><Inp value={form.funder} onChange={(e) => setForm((f) => ({...f,funder:e.target.value}))} /></FL>
@@ -2000,7 +2021,7 @@ function People({ data, setData }) {
               {form.benefits && (
                 <FL label="Benefits rate">
                   <div className="flex items-center gap-2">
-                    <Inp type="number" step="0.01" min="0" max="0.5"
+                    <Inp aria-label="Benefits rate" type="number" step="0.01" min="0" max="0.5"
                       value={form.benefitsRate||0.21}
                       onChange={(e) => setForm((f) => ({...f,benefitsRate:+e.target.value}))}
                       className="w-24"
@@ -2045,22 +2066,22 @@ function People({ data, setData }) {
                   <div className="flex gap-2 mb-2 items-end flex-wrap">
                     <div className="flex-[2] min-w-[160px]">
                       <div className="text-xs text-gray-400 mb-1">Grant</div>
-                      <Sel value={a.grantId} onChange={(e) => updAlloc(i, "grantId", e.target.value)}>
+                      <Sel aria-label={"Grant, allocation " + (i + 1)} value={a.grantId} onChange={(e) => updAlloc(i, "grantId", e.target.value)}>
                         <option value="">Select grant...</option>
                         {D.grants.map((g) => <option key={g.id} value={g.id}>{g.code} — {g.fullName}</option>)}
                       </Sel>
                     </div>
                     <div className="w-20">
                       <div className="text-xs text-gray-400 mb-1">Fraction</div>
-                      <Inp type="number" min="0" max="1" step="0.1" placeholder="1.0" value={a.fraction} onChange={(e) => updAlloc(i, "fraction", e.target.value)} />
+                      <Inp aria-label={"Fraction, allocation " + (i + 1)} type="number" min="0" max="1" step="0.1" placeholder="1.0" value={a.fraction} onChange={(e) => updAlloc(i, "fraction", e.target.value)} />
                     </div>
                     <div className="flex-1 min-w-[130px]">
                       <div className="text-xs text-gray-400 mb-1">From (leave blank = always)</div>
-                      <Inp type="date" value={a.from||""} onChange={(e) => updAlloc(i, "from", e.target.value)} />
+                      <Inp aria-label={"From date, allocation " + (i + 1)} type="date" value={a.from||""} onChange={(e) => updAlloc(i, "from", e.target.value)} />
                     </div>
                     <div className="flex-1 min-w-[130px]">
                       <div className="text-xs text-gray-400 mb-1">To (leave blank = ongoing)</div>
-                      <Inp type="date" value={a.to||""} onChange={(e) => updAlloc(i, "to", e.target.value)} />
+                      <Inp aria-label={"To date, allocation " + (i + 1)} type="date" value={a.to||""} onChange={(e) => updAlloc(i, "to", e.target.value)} />
                     </div>
                     <button onClick={() => removeAlloc(i)} className="text-red-400 hover:text-red-600 px-2 pb-1">x</button>
                   </div>
@@ -2326,11 +2347,11 @@ function Research({ data, setData }) {
         <div className="flex gap-3 mb-3 flex-wrap items-end">
           <div>
             <div className="text-xs text-gray-400 mb-1">Filter by category</div>
-            <Inp value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="e.g. Sequencing" className="max-w-xs" />
+            <Inp aria-label="Filter by category" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="e.g. Sequencing" className="max-w-xs" />
           </div>
           <div>
             <div className="text-xs text-gray-400 mb-1">Filter by month (reconcile)</div>
-            <Inp type="month" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="w-40" />
+            <Inp aria-label="Filter by month" type="month" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="w-40" />
           </div>
           {monthFilter && (
             <div>
@@ -2421,6 +2442,8 @@ function Students({ data }) {
 
   const activeRoles = GROUPS.filter((g) => activeGroups.includes(g.key)).flatMap((g) => g.roles);
   const people = D.people.filter((p) => p.active !== false && activeRoles.includes(p.role));
+  const [mq, setMq] = useState("");
+  const mqHit = function (p) { const t = mq.trim().toLowerCase(); return !t || [p.name, p.role, p.fellowship, p.notes].some(function (v) { return String(v || "").toLowerCase().indexOf(t) >= 0; }); };
 
   function PersonCard({ p }) {
     const y = yrs(p.startDate, new Date());
@@ -2535,6 +2558,7 @@ function Students({ data }) {
 
   return (
     <div className="space-y-3">
+      <SearchBox value={mq} onChange={setMq} placeholder="Search lab members" />
       {/* Group toggles */}
       <div className="flex gap-2 flex-wrap items-center">
         <span className="text-xs text-gray-400">Show:</span>
@@ -2556,7 +2580,7 @@ function Students({ data }) {
 
       {/* Cards per group */}
       {GROUPS.filter((g) => activeGroups.includes(g.key)).map((g) => {
-        const groupPeople = D.people.filter((p) => p.active !== false && g.roles.includes(p.role));
+        const groupPeople = D.people.filter((p) => p.active !== false && g.roles.includes(p.role) && mqHit(p));
         if (groupPeople.length === 0) return null;
         return (
           <div key={g.key}>
@@ -2677,7 +2701,8 @@ function FormError({ err, f }) {
   return <div role="alert" className="w-full text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-1.5 mb-2">{err.t}</div>;
 }
 
-function Settings({ data, setData, userName, setUserName }) {
+function Settings({ data, setData, userName, setUserName, rpif }) {
+  const [sec, setSec] = useState("account");
   const [ioMsg, setIoMsg] = useState(null);
   const [askClear, setAskClear] = useState(false);
   const D = safe(data);
@@ -2725,29 +2750,33 @@ function Settings({ data, setData, userName, setUserName }) {
           <div className="text-sm font-medium text-gray-700">{label}</div>
           <div className="text-xs text-gray-400 mt-0.5">{desc} · Now: <strong className="text-blue-700">{fmt(s[k])}</strong></div>
         </div>
-        <input type="number" step={step} min={min} max={max} value={s[k]||0} onChange={(e) => updSetting(k, +e.target.value)}
+        <input aria-label={label} type="number" step={step} min={min} max={max} value={s[k]||0} onChange={(e) => updSetting(k, +e.target.value)}
           className="w-28 border border-yellow-300 bg-yellow-50 rounded-md px-3 py-1.5 text-sm text-center font-medium text-blue-800 focus:outline-none" />
       </div>
     );
   }
 
+  const SECS = [["account", "Account and data"], ["forecast", "Forecast and tuition"], ["fellowships", "Fellowships"], ["rpif", "RPIF details"]];
   return (
     <div className="space-y-4">
-      <Card>
+      <div className="flex items-center gap-2 flex-wrap" role="tablist" aria-label="Settings sections">
+        {SECS.map(function (x) { return <button key={x[0]} role="tab" aria-selected={sec === x[0]} onClick={() => setSec(x[0])} className={"px-3 py-1.5 text-sm rounded-md " + (sec === x[0] ? "bg-blue-700 text-white" : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-50")}>{x[1]}</button>; })}
+      </div>
+      {sec === "account" && <Card>
         <SH title="Your account" />
         <div className="flex gap-3 items-center flex-wrap text-sm text-gray-700">
           <span>Signed in as <b>{userName || "..."}</b>. This name is shown on saves.</span>
           <a href="/account" className="text-blue-700 underline">Change password or manage accounts</a>
         </div>
-      </Card>
-      <Card>
+      </Card>}
+      {sec === "forecast" && <Card>
         <SH title="Forecast assumptions" />
         <Help>Changes here update all forecasts instantly. Base monthly = stipend only (no tuition). Tuition is calculated separately below based on student status and year. PhD & MSc students have flat stipends. Staff and postdocs escalate annually.</Help>
 
 
-      </Card>
-      <Card>
-        <SH title="Export & import data" />
+      </Card>}
+      {sec === "account" && <Card>
+        <SH title="Export and import data" />
         <Help>Export to back up your data or share with your manager. Import to load a previously exported file.</Help>
         <div className="flex gap-3 flex-wrap">
           <Btn onClick={exportData}>Export as JSON</Btn>
@@ -2757,27 +2786,28 @@ function Settings({ data, setData, userName, setUserName }) {
           </div>
         </div>
         {ioMsg && <div role={ioMsg.ok ? "status" : "alert"} className={"mt-3 text-sm border rounded-md px-3 py-1.5 " + (ioMsg.ok ? "text-green-800 bg-green-50 border-green-200" : "text-red-700 bg-red-50 border-red-200")}>{ioMsg.t}</div>}
-      </Card>
-      <Card>
-        <SH title="Tuition rates (monthly — annual divided by 12)"
+      </Card>}
+      {sec === "forecast" && <Card>
+        <SH title="Tuition rates (monthly: annual divided by 12)"
           action={<span className="text-xs text-gray-400">Applied to PhD & MSc students based on status and year</span>} />
         <Help>
           Set the monthly tuition amount for each category. International rates are typically 2-3x domestic. Year 3+ rates for PhD are often lower at some universities (e.g. tuition waiver programs). Annual escalation applies to all rates.
         </Help>
         <div className="grid gap-0 mb-2">
-          <Row label="PhD — Domestic, Year 1-2" desc="Monthly tuition charged to grant" k="domPhDYr12" step="10" min="0" max="5000" fmt={f$} />
-          <Row label="PhD — Domestic, Year 3+" desc="Monthly tuition charged to grant" k="domPhDYr3plus" step="10" min="0" max="5000" fmt={f$} />
-          <Row label="PhD — International, Year 1-2" desc="Monthly tuition charged to grant" k="intlPhDYr12" step="10" min="0" max="8000" fmt={f$} />
-          <Row label="PhD — International, Year 3+" desc="Monthly tuition charged to grant" k="intlPhDYr3plus" step="10" min="0" max="8000" fmt={f$} />
-          <Row label="MSc — Domestic, Year 1" desc="Monthly tuition charged to grant" k="domMScYr12" step="10" min="0" max="5000" fmt={f$} />
-          <Row label="MSc — Domestic, Year 2+" desc="Monthly tuition charged to grant" k="domMScYr2plus" step="10" min="0" max="5000" fmt={f$} />
-          <Row label="MSc — International, Year 1" desc="Monthly tuition charged to grant" k="intlMScYr12" step="10" min="0" max="8000" fmt={f$} />
-          <Row label="MSc — International, Year 2+" desc="Monthly tuition charged to grant" k="intlMScYr2plus" step="10" min="0" max="8000" fmt={f$} />
+          <Row label="PhD, Domestic, Year 1-2" desc="Monthly tuition charged to grant" k="domPhDYr12" step="10" min="0" max="5000" fmt={f$} />
+          <Row label="PhD, Domestic, Year 3+" desc="Monthly tuition charged to grant" k="domPhDYr3plus" step="10" min="0" max="5000" fmt={f$} />
+          <Row label="PhD, International, Year 1-2" desc="Monthly tuition charged to grant" k="intlPhDYr12" step="10" min="0" max="8000" fmt={f$} />
+          <Row label="PhD, International, Year 3+" desc="Monthly tuition charged to grant" k="intlPhDYr3plus" step="10" min="0" max="8000" fmt={f$} />
+          <Row label="MSc, Domestic, Year 1" desc="Monthly tuition charged to grant" k="domMScYr12" step="10" min="0" max="5000" fmt={f$} />
+          <Row label="MSc, Domestic, Year 2+" desc="Monthly tuition charged to grant" k="domMScYr2plus" step="10" min="0" max="5000" fmt={f$} />
+          <Row label="MSc, International, Year 1" desc="Monthly tuition charged to grant" k="intlMScYr12" step="10" min="0" max="8000" fmt={f$} />
+          <Row label="MSc, International, Year 2+" desc="Monthly tuition charged to grant" k="intlMScYr2plus" step="10" min="0" max="8000" fmt={f$} />
           <Row label="Annual tuition escalation" desc="Applied to all tuition rates year over year" k="tuitionEscalation" step="0.005" min="0" max="0.15" fmt={fp} />
         </div>
-      </Card>
-      <FellowshipRegistry data={data} setData={setData} />
-      <Card className="border-red-200">
+      </Card>}
+      {sec === "fellowships" && <FellowshipRegistry data={data} setData={setData} />}
+      {sec === "rpif" && rpif}
+      {sec === "account" && <Card className="border-red-200">
         <SH title="Reset" />
         {!askClear ? <Btn onClick={() => setAskClear(true)} v="danger">Clear everything</Btn> : (
           <div role="alert" className="flex items-center gap-3 flex-wrap text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
@@ -2786,7 +2816,7 @@ function Settings({ data, setData, userName, setUserName }) {
             <Btn onClick={() => setAskClear(false)} v="secondary">No, keep my data</Btn>
           </div>
         )}
-      </Card>
+      </Card>}
     </div>
   );
 }
@@ -2862,6 +2892,13 @@ export default function Home() {
   const [userName, setUserName] = useState("");
   const [me, setMe] = useState(null);
   const saveRef = useRef(null);
+  // Two people editing: every save says which saved version it started from. If someone else has saved since, the
+  // server refuses, and this holds who and when so the person can choose which version to keep.
+  const baseRef = useRef(null);
+  const savingRef = useRef(false);
+  const againRef = useRef(false);
+  const justLoadedRef = useRef(false); // data that has just come from the cloud is not saved straight back
+  const [conflict, setConflict] = useState(null);
 
   // Who is signed in. The server also stamps this name on every save.
   useEffect(function() {
@@ -2886,8 +2923,11 @@ export default function Home() {
       const json = await res.json();
       if (json.data) {
         hist.current = { past: [], future: [], lastAt: 0 };
+        justLoadedRef.current = true;
         setRawData(safe(json.data));
         setSyncMeta(json.meta);
+        baseRef.current = json.meta && json.meta.savedAt ? json.meta.savedAt : null;
+        setConflict(null);
         setSyncState("saved");
       } else {
         setSyncState("unsaved");
@@ -2906,17 +2946,29 @@ export default function Home() {
 
   useEffect(function() { loadFromServer(); }, [loadFromServer]);
 
-  const saveToServer = useCallback(async function() {
+  const saveToServer = useCallback(async function(force) {
+    // One save at a time. A change made while a save is on its way is saved right after it.
+    if (savingRef.current) { againRef.current = true; return; }
+    savingRef.current = true;
     setSyncState("saving");
     try {
       const res = await fetch("/api/data", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data: safe(data) }),
+        body: JSON.stringify({ data: safe(dataRef.current), base: baseRef.current, force: force === true }),
       });
       if (res.status === 401) throw new Error("You are signed out. Open /login in a new tab, sign in, then press Save now here.");
+      if (res.status === 409) {
+        const j = await res.json();
+        savingRef.current = false; againRef.current = false;
+        setConflict(j.meta || {});
+        setSyncState("conflict");
+        return;
+      }
       if (!res.ok) throw new Error("HTTP " + res.status);
       const json = await res.json();
+      baseRef.current = json.meta && json.meta.savedAt ? json.meta.savedAt : baseRef.current;
+      setConflict(null);
       setSyncMeta(json.meta);
       setSyncState("saved");
     } catch(e) {
@@ -2924,14 +2976,18 @@ export default function Home() {
       setSyncState("error");
       setSaveError(e.message || "Unknown error");
     }
-  }, [data]);
+    savingRef.current = false;
+    if (againRef.current) { againRef.current = false; saveToServer(); }
+  }, []);
 
   useEffect(function() {
     if (!loaded) return;
+    try { localStorage.setItem("yachie-gms-local", JSON.stringify(safe(data))); } catch(e) {}
+    if (justLoadedRef.current) { justLoadedRef.current = false; clearTimeout(saveRef.current); return; }
+    if (conflict) return; // nothing is saved over someone else's version until the person chooses
     setSyncState("unsaved");
     clearTimeout(saveRef.current);
     saveRef.current = setTimeout(saveToServer, 2000);
-    try { localStorage.setItem("yachie-gms-local", JSON.stringify(safe(data))); } catch(e) {}
   }, [data, loaded]);
 
   const fc = useMemo(function() { return forecast(data, fcMonths); }, [data, fcMonths]);
@@ -3037,6 +3093,18 @@ export default function Home() {
           </div>
         </div>
         <SyncBar state={syncState} onSync={loadFromServer} onSave={saveToServer} saveError={saveError} />
+        {conflict && (
+          <div role="alert" className="px-5 py-3 flex items-center justify-between gap-4 text-sm flex-wrap bg-amber-50 border-b border-amber-300 text-gray-900">
+            <div>
+              <span className="font-medium">{(conflict.savedBy || "Someone") + " saved a newer version" + (conflict.savedAt ? " at " + dateTime(conflict.savedAt) : "") + ", after you opened this page."}</span>{" "}
+              Your latest changes are not saved yet. Choose which version to keep.
+            </div>
+            <div className="flex gap-2">
+              <Btn onClick={loadFromServer} v="secondary" sm>Load their version (drops my unsaved changes)</Btn>
+              <Btn onClick={() => saveToServer(true)} sm>Keep mine (replaces theirs)</Btn>
+            </div>
+          </div>
+        )}
         {undoNote && (
           <div role="status" className="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-lg bg-gray-900 text-white text-sm px-4 py-2 shadow-lg">
             <span>{undoNote.text}</span>
@@ -3056,8 +3124,7 @@ export default function Home() {
           {tab==="applications" && <Applications data={D} setData={setData} makeId={uid} userName={userName} />}
           {tab==="workday"   && <WorkdayImport data={D} setData={setData} cats={CATS} systemMonth={systemMonth} onBackup={backupJson} makeId={uid} userName={userName} />}
           {tab==="report"    && <QuarterlyReport data={D} setData={setData} forecastFn={(n) => forecast(data, n)} fc0={FC0} labName={LAB_NAME} userName={userName} />}
-          {tab==="settings"  && <Settings  data={data} setData={setData} userName={userName} setUserName={setUserName} />}
-          {tab==="settings"  && <RpifSettings data={D} setData={setData} makeId={uid} />}
+          {tab==="settings"  && <Settings  data={data} setData={setData} userName={userName} setUserName={setUserName} rpif={<RpifSettings data={D} setData={setData} makeId={uid} />} />}
         </div>
       </div>
       <div className="text-center py-3 text-xs text-gray-300 border-t border-gray-100 mt-4">

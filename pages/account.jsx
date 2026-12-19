@@ -151,11 +151,11 @@ export default function Account() {
             <div style={h2}>Change your password</div>
             <form onSubmit={handleChangePassword} style={{ maxWidth: 340 }}>
               <label style={lab}>Current password</label>
-              <input type="password" autoComplete="current-password" value={current} onChange={function (e) { setCurrent(e.target.value); }} required style={input} />
+              <input aria-label="Current password" type="password" autoComplete="current-password" value={current} onChange={function (e) { setCurrent(e.target.value); }} required style={input} />
               <label style={lab}>New password (at least {MIN_PASSWORD} characters)</label>
-              <input type="password" autoComplete="new-password" value={pw} onChange={function (e) { setPw(e.target.value); }} required style={input} />
+              <input aria-label="New password" type="password" autoComplete="new-password" value={pw} onChange={function (e) { setPw(e.target.value); }} required style={input} />
               <label style={lab}>Repeat new password</label>
-              <input type="password" autoComplete="new-password" value={pw2} onChange={function (e) { setPw2(e.target.value); }} required style={input} />
+              <input aria-label="Repeat new password" type="password" autoComplete="new-password" value={pw2} onChange={function (e) { setPw2(e.target.value); }} required style={input} />
               {pwMsg && <div style={{ fontSize: 13, marginTop: 10, color: pwMsg.bad ? "#dc2626" : "#047857" }}>{pwMsg.text}</div>}
               <div style={{ marginTop: 14 }}><button type="submit" style={btn}>Change password</button></div>
             </form>
@@ -182,7 +182,7 @@ export default function Account() {
                         <td style={{ padding: "8px 4px" }}>{u.name}{isMe ? " (you)" : ""}</td>
                         <td style={{ padding: "8px 4px", color: "#4b5563" }}>{u.username}</td>
                         <td style={{ padding: "8px 4px" }}>
-                          <select value={u.role} onChange={function (e) { handleRole(u.username, e.target.value); }} style={{ fontSize: 13, padding: "3px 4px" }}>
+                          <select aria-label={"Role for " + u.username} value={u.role} onChange={function (e) { handleRole(u.username, e.target.value); }} style={{ fontSize: 13, padding: "3px 4px" }}>
                             <option value="admin">Admin</option>
                             <option value="member">Member</option>
                           </select>
@@ -216,15 +216,15 @@ export default function Account() {
                 <form onSubmit={handleAddUser} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginTop: 4 }}>
                   <div style={{ flex: "1 1 130px" }}>
                     <label style={lab}>Username</label>
-                    <input value={newUser} onChange={function (e) { setNewUser(e.target.value); }} placeholder="e.g. nozomu" required style={input} />
+                    <input aria-label="Username" value={newUser} onChange={function (e) { setNewUser(e.target.value); }} placeholder="e.g. nozomu" required style={input} />
                   </div>
                   <div style={{ flex: "1 1 130px" }}>
                     <label style={lab}>Name</label>
-                    <input value={newName} onChange={function (e) { setNewName(e.target.value); }} placeholder="e.g. Nozomu" required style={input} />
+                    <input aria-label="Name" value={newName} onChange={function (e) { setNewName(e.target.value); }} placeholder="e.g. Nozomu" required style={input} />
                   </div>
                   <div>
                     <label style={lab}>Role</label>
-                    <select value={newRole} onChange={function (e) { setNewRole(e.target.value); }} style={{ fontSize: 13, padding: "8px 6px", borderRadius: 6, border: "1px solid #d1d5db" }}>
+                    <select aria-label="Role" value={newRole} onChange={function (e) { setNewRole(e.target.value); }} style={{ fontSize: 13, padding: "8px 6px", borderRadius: 6, border: "1px solid #d1d5db" }}>
                       <option value="member">Member</option>
                       <option value="admin">Admin</option>
                     </select>
@@ -241,7 +241,7 @@ export default function Account() {
                     One-time link for <b>{inviteLink.username}</b>. Send it to them privately. It works once and expires in 7 days. It is shown only now.
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <input readOnly value={inviteLink.url} onFocus={function (e) { e.target.select(); }} style={{ ...input, fontSize: 13, background: "white" }} />
+                    <input aria-label="One-time link" readOnly value={inviteLink.url} onFocus={function (e) { e.target.select(); }} style={{ ...input, fontSize: 13, background: "white" }} />
                     <button onClick={handleCopy} style={btn}>{copied ? "Copied" : "Copy"}</button>
                   </div>
                 </div>
