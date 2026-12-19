@@ -3,3 +3,14 @@
 @tailwind utilities;
 html, body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
 
+
+/* ── Readability, applied to every screen ─────────────────────────────────────
+   Small text is 13 px (was 12) and nothing is smaller than 12.
+   The two light greys are darkened so all text meets 4.5 to 1 contrast on white.
+   Rows for inactive grants and people are no longer faded: they get a grey
+   background, and their NO tag already marks them. */
+.text-xs { font-size: 13px; line-height: 1.4; }
+.text-\[10px\], .text-\[11px\] { font-size: 12px; line-height: 1.35; }
+.text-gray-300, .text-gray-400 { color: #6b7280; }
+.text-gray-500 { color: #4b5563; }
+tr.opacity-40, tr.opacity-50, tr.opacity-60 { opacity: 1; background: #f9fafb; }
