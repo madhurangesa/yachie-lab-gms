@@ -9,7 +9,7 @@
 import {
   loadUsers, saveUsers, cleanUsername, hashPassword, checkPassword, passwordProblem,
   makeSession, sessionCookie, clearCookie, currentUser, publicUser,
-  newInvite, inviteMatches, safeEqual,
+  newInvite, inviteMatches, safeEqual, addressBlocked, noteAddressFailure, renewedCookie,
 } from "../../lib/auth";
 
 function listUsers(users) {
@@ -25,6 +25,8 @@ export default async function handler(req, res) {
 
     if (req.method === "GET") {
       if (!me) return res.status(401).json({ error: "Not signed in" });
+      const fresh = await renewedCookie(req);
+      if (fresh) res.setHeader("Set-Cookie", fresh);
       const out = { user: me };
       if (me.role === "admin") out.users = listUsers(await loadUsers());
       return res.status(200).json(out);
@@ -49,7 +51,8 @@ export default async function handler(req, res) {
       }
       const labPw = process.env.LAB_PASSWORD;
       if (!labPw) return res.status(500).json({ error: "LAB_PASSWORD is not set in Vercel, so setup cannot be verified." });
-      if (!safeEqual(body.setupCode || "", labPw)) return res.status(401).json({ error: "The lab password is incorrect." });
+      if (await addressBlocked(req)) return res.status(429).json({ error: "Too many failed attempts from this network. Try again in 15 minutes." });
+      if (!safeEqual(body.setupCode || "", labPw)) { await noteAddressFailure(req); return res.status(401).json({ error: "The lab password is incorrect." }); }
       const username = cleanUsername(body.username);
       if (!username) return res.status(400).json({ error: "Username must be 3 to 32 characters: letters, numbers, dot, dash or underscore." });
       const problem = passwordProblem(body.password);
@@ -71,7 +74,9 @@ export default async function handler(req, res) {
       const username = cleanUsername(body.username);
       const users = await loadUsers();
       const rec = username ? users[username] : null;
+      if (await addressBlocked(req)) return res.status(429).json({ error: "Too many failed attempts from this network. Try again in 15 minutes." });
       if (!inviteMatches(rec, body.invite)) {
+        await noteAddressFailure(req);
         return res.status(401).json({ error: "This invite link is not valid or has expired. Ask an admin for a new one." });
       }
       const problem = passwordProblem(body.password);

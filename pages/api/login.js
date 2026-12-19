@@ -7,7 +7,7 @@
  */
 import {
   loadUsers, saveUsers, cleanUsername, checkPassword, makeSession, sessionCookie,
-  isLocked, noteFailure, clearFailures, publicUser,
+  isLocked, noteFailure, clearFailures, publicUser, addressBlocked, noteAddressFailure,
 } from "../../lib/auth";
 
 export default async function handler(req, res) {
@@ -19,6 +19,9 @@ export default async function handler(req, res) {
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
+    if (await addressBlocked(req)) {
+      return res.status(429).json({ error: "Too many failed attempts from this network. Try again in 15 minutes." });
+    }
     const body = req.body || {};
     const username = cleanUsername(body.username);
     const users = await loadUsers();
@@ -29,6 +32,7 @@ export default async function handler(req, res) {
     }
     if (!rec || !checkPassword(body.password, rec)) {
       if (rec) { noteFailure(rec); await saveUsers(users); }
+      await noteAddressFailure(req);
       return res.status(401).json({ error: "Incorrect username or password." });
     }
 
