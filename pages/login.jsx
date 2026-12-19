@@ -11,7 +11,7 @@ const box = {
   width: "100%", boxSizing: "border-box", border: "1px solid #d1d5db", borderRadius: 8,
   padding: "10px 12px", fontSize: 14, marginBottom: 12, outline: "none",
 };
-const label = { display: "block", fontSize: 12, color: "#6b7280", marginBottom: 6 };
+const label = { display: "block", fontSize: 13, color: "#4b5563", marginBottom: 6 };
 
 function Field({ text, value, onChange, type, placeholder, autoFocus, autoComplete }) {
   return (
@@ -99,29 +99,29 @@ export default function Login() {
   return (
     <>
       <Head>
-        <title>{LAB_NAME + " — Sign In"}</title>
+        <title>{LAB_NAME + ": sign in"}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
       <div style={{ minHeight: "100vh", background: "#f3f4f6", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Arial, sans-serif", padding: 16 }}>
         <div style={{ background: "white", borderRadius: 12, padding: "36px 36px", width: "100%", maxWidth: 400, boxShadow: "0 1px 4px rgba(0,0,0,0.08)", border: "1px solid #e5e7eb" }}>
           <div style={{ marginBottom: 24 }}>
             <div style={{ fontSize: 18, fontWeight: 600, color: "#1e3a5f", marginBottom: 4 }}>{LAB_NAME}</div>
-            <div style={{ fontSize: 13, color: "#6b7280" }}>{LAB_SUBTITLE}</div>
+            <div style={{ fontSize: 13, color: "#4b5563" }}>{LAB_SUBTITLE}</div>
           </div>
 
           {mode === "loading" ? (
-            <div style={{ fontSize: 13, color: "#9ca3af" }}>Loading...</div>
+            <div style={{ fontSize: 13, color: "#4b5563" }}>Loading...</div>
           ) : (
             <form onSubmit={handleSubmit}>
               <div style={{ fontSize: 14, fontWeight: 600, color: "#111827", marginBottom: 14 }}>{title}</div>
 
               {mode === "setup" && (
-                <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 14, lineHeight: 1.5 }}>
+                <div style={{ fontSize: 13, color: "#4b5563", marginBottom: 14, lineHeight: 1.5 }}>
                   No accounts exist yet. Enter the current shared lab password once to prove it is you, then pick your own username and password. This account will be the admin.
                 </div>
               )}
               {mode === "invite" && (
-                <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 14, lineHeight: 1.5 }}>
+                <div style={{ fontSize: 13, color: "#4b5563", marginBottom: 14, lineHeight: 1.5 }}>
                   Setting the password for <b>{username}</b>. This link works once.
                 </div>
               )}
@@ -146,7 +146,7 @@ export default function Login() {
                   onChange={function (e) { setPassword2(e.target.value); }} />
               )}
 
-              {error && <div style={{ fontSize: 12, color: "#ef4444", marginBottom: 12 }}>{error}</div>}
+              {error && <div style={{ fontSize: 13, color: "#ef4444", marginBottom: 12 }}>{error}</div>}
 
               <button type="submit" disabled={busy}
                 style={{ width: "100%", background: busy ? "#93c5fd" : "#1d4ed8", color: "white", border: "none", borderRadius: 8, padding: "10px 0", fontSize: 14, fontWeight: 600, cursor: busy ? "not-allowed" : "pointer", marginTop: 4 }}>
@@ -155,7 +155,7 @@ export default function Login() {
             </form>
           )}
 
-          <div style={{ marginTop: 20, fontSize: 11, color: "#9ca3af", textAlign: "center" }}>
+          <div style={{ marginTop: 20, fontSize: 13, color: "#4b5563", textAlign: "center" }}>
             Contact your lab manager if you need access.
           </div>
         </div>

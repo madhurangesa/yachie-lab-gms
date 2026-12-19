@@ -20,6 +20,7 @@ import RpbImport from "../components/RpbImport";
 import Applications from "../components/Applications";
 import RpifSettings from "../components/RpifSettings";
 import PaidBetween from "../components/PaidBetween";
+import { Help, dateTime } from "../components/ui";
 import {
   AreaChart, Area, LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -81,12 +82,13 @@ function countMonths(from, to) {
 
 const CATS = CATS_CONFIG || ["Sequencing-NGS","Sequencing-LongRead","Sequencing-Sanger","Animals-PerDiem","Animals-Procedures","Animals-Genotyping","Consumables-MolBio","Consumables-CellCulture","DNA-Synthesis","Computing-Cloud","Services-Core","Services-Maintenance","Travel","General"];
 const RS = {
-  critical:     { bg:"bg-red-50",    border:"border-red-300",    badge:"bg-red-100 text-red-800",       lbl:"Critical" },
-  high:         { bg:"bg-orange-50", border:"border-orange-300", badge:"bg-orange-100 text-orange-800", lbl:"Urgent" },
-  medium:       { bg:"bg-amber-50",  border:"border-amber-200",  badge:"bg-amber-100 text-amber-800",   lbl:"Review" },
-  fellowship:   { bg:"bg-green-50",  border:"border-green-300",  badge:"bg-green-100 text-green-800",   lbl:"Fellowship" },
-  ok:           { bg:"bg-blue-50",   border:"border-blue-200",   badge:"bg-blue-100 text-blue-800",     lbl:"On track" },
-  unallocated:  { bg:"bg-yellow-50", border:"border-yellow-400", badge:"bg-yellow-100 text-yellow-800", lbl:"Unallocated" },
+  // White cards throughout. Only the ones that need attention get a coloured edge and tag.
+  critical:     { bg:"bg-white", border:"border-red-400",   badge:"bg-red-50 text-red-700",     lbl:"Critical" },
+  high:         { bg:"bg-white", border:"border-red-300",   badge:"bg-red-50 text-red-700",     lbl:"Urgent" },
+  medium:       { bg:"bg-white", border:"border-amber-300", badge:"bg-amber-50 text-amber-800", lbl:"Review" },
+  fellowship:   { bg:"bg-white", border:"border-gray-200",  badge:"bg-gray-100 text-gray-700",  lbl:"Fellowship" },
+  ok:           { bg:"bg-white", border:"border-gray-200",  badge:"bg-gray-100 text-gray-700",  lbl:"On track" },
+  unallocated:  { bg:"bg-white", border:"border-amber-300", badge:"bg-amber-50 text-amber-800", lbl:"Unallocated" },
 };
 
 // Returns the date (as string) from which a person has no allocation, or null if fully covered
@@ -414,7 +416,9 @@ function recForStudent(p) {
 
 // ── shared UI ───────────────────────────────────────────────────────────────
 function Badge({ c = "blue", children }) {
-  const m = { blue:"bg-blue-50 text-blue-800", green:"bg-green-50 text-green-800", amber:"bg-amber-50 text-amber-800", red:"bg-red-50 text-red-700", gray:"bg-gray-100 text-gray-600", purple:"bg-purple-50 text-purple-800" };
+  // Colour is kept for things that need attention: amber means look at this, red means act now. Everything routine is grey.
+  const calm = "bg-gray-100 text-gray-700";
+  const m = { blue: calm, green: calm, purple: calm, gray: calm, amber:"bg-amber-50 text-amber-800", red:"bg-red-50 text-red-700" };
   return <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${m[c]||m.blue}`}>{children}</span>;
 }
 // Table headings. Plain money columns are right-aligned so the figures line up.
@@ -624,7 +628,7 @@ function SyncStatus({ state, meta, onSync, onSave, onUndo, onRedo, canUndo, canR
     : state==="unsaved" ? "Unsaved changes"
     : state==="error" ? "Save failed"
     : "Loading...";
-  const tip = state==="saved" && meta ? "Saved to cloud by " + meta.savedBy + " at " + new Date(meta.savedAt).toLocaleString() : state==="unsaved" ? "Saves on its own in a couple of seconds" : "";
+  const tip = state==="saved" && meta ? "Saved to cloud by " + meta.savedBy + " at " + dateTime(meta.savedAt) : state==="unsaved" ? "Saves on its own in a couple of seconds" : "";
   return (
     <div className="flex items-center justify-end gap-3 text-xs mt-1" style={{color:"rgba(255,255,255,0.8)"}}>
       <span className="inline-flex items-center gap-1.5" title={tip}><span className={"w-2 h-2 rounded-full flex-shrink-0 " + dot} />{msg}</span>
@@ -1499,9 +1503,9 @@ function ActualsPanel({ grantId, data, fc, setData, onClose }) {
           </tbody>
         </table>
       </div>
-      <div className="px-4 py-2 bg-gray-50 text-xs text-gray-400 border-t border-gray-100">
+      <Help>
         Variance = Actual minus Forecast. Green = within $200. Red = over forecast. Amber = under forecast. Small variances are normal (payroll timing, rounding).
-      </div>
+      </Help>
     </div>
   );
 }
@@ -1825,7 +1829,7 @@ function People({ data, setData }) {
       {paidPerson && <PaidBetween person={paidPerson} data={D} setData={setData} plannedFn={plannedFn} fc0={FC0} onClose={() => setPaidId(null)} />}
       <Card>
         <SH title="Lab personnel & allocations" action={<Btn onClick={() => setForm({...BP})}>+ Add person</Btn>} />
-        <p className="text-xs text-gray-400 mb-3">Base monthly = current salary or stipend. Annual increase applies from April 2025 forward only — not backdated.</p>
+        <Help>Base monthly = current salary or stipend. Annual increase applies from April 2025 forward only — not backdated.</Help>
         {form && (
           <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-4">
             <div className="font-medium text-green-800 mb-3 text-sm">{form.id?"Edit person":"New person"}</div>
@@ -1878,11 +1882,11 @@ function People({ data, setData }) {
               <FL label="Notes"><Inp value={form.notes||""} onChange={(e) => setForm((f) => ({...f,notes:e.target.value}))} /></FL>
             </div>
             <div className="mb-3">
-              <div className="text-xs text-gray-500 mb-2">
+              <Help>
                 Grant allocations — fractions must sum to 1.0 <em>for any given month</em>.
                 Use From/To dates to schedule moves between grants. Leave both blank if the allocation applies for the whole forecast.
                 Add a new row when moving someone to a different grant.
-              </div>
+              </Help>
               {(form.allocations||[]).map((a, i) => (
                 <div key={i} className="bg-gray-50 rounded-lg p-3 mb-2 border border-gray-200">
                   <div className="flex gap-2 mb-2 items-end flex-wrap">
@@ -1922,7 +1926,7 @@ function People({ data, setData }) {
             </div>
             <div className="mb-3 mt-2">
               <div className="text-xs text-gray-500 mb-1">Salary / stipend timeline <span className="text-gray-400">(optional — past and future periods)</span></div>
-              <div className="text-xs text-gray-400 mb-2">Add a row for each period where the salary or benefits rate differs. Leave blank to use the current base monthly and benefits rate for the full forecast. Future dates are treated as upcoming changes.</div>
+              <Help>Add a row for each period where the salary or benefits rate differs. Leave blank to use the current base monthly and benefits rate for the full forecast. Future dates are treated as upcoming changes.</Help>
               {(form.salaryHistory||[]).map((h, i) => (
                 <div key={i} className="bg-gray-50 rounded-lg p-3 mb-2 border border-gray-200 flex gap-2 items-end flex-wrap">
                   <div className="w-28">
@@ -2405,10 +2409,10 @@ function FellowshipRegistry({ data, setData }) {
     <Card>
       <SH title="Fellowship registry"
         action={<Btn onClick={() => setForm({...BF})} sm>+ Add fellowship</Btn>} />
-      <p className="text-xs text-gray-400 mb-3">
+      <Help>
         Define each fellowship type once here. Then assign fellowships to students in the People tab.
         The forecast deducts the fellowship stipend from what the grant pays, and optionally removes tuition charges too.
-      </p>
+      </Help>
       {form && (
         <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mb-4">
           <div className="font-medium text-purple-800 mb-3 text-sm">{form.id?"Edit fellowship":"New fellowship type"}</div>
@@ -2539,13 +2543,13 @@ function Settings({ data, setData, userName, setUserName }) {
       </Card>
       <Card>
         <SH title="Forecast assumptions" />
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4 text-xs text-amber-700">Changes here update all forecasts instantly. Base monthly = stipend only (no tuition). Tuition is calculated separately below based on student status and year. PhD & MSc students have flat stipends. Staff and postdocs escalate annually.</div>
+        <Help>Changes here update all forecasts instantly. Base monthly = stipend only (no tuition). Tuition is calculated separately below based on student status and year. PhD & MSc students have flat stipends. Staff and postdocs escalate annually.</Help>
 
 
       </Card>
       <Card>
         <SH title="Export & import data" />
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 text-xs text-blue-800">Export to back up your data or share with your manager. Import to load a previously exported file.</div>
+        <Help>Export to back up your data or share with your manager. Import to load a previously exported file.</Help>
         <div className="flex gap-3 flex-wrap">
           <Btn onClick={exportData}>Export as JSON</Btn>
           <div>
@@ -2557,9 +2561,9 @@ function Settings({ data, setData, userName, setUserName }) {
       <Card>
         <SH title="Tuition rates (monthly — annual divided by 12)"
           action={<span className="text-xs text-gray-400">Applied to PhD & MSc students based on status and year</span>} />
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-3 text-xs text-blue-800">
+        <Help>
           Set the monthly tuition amount for each category. International rates are typically 2-3x domestic. Year 3+ rates for PhD are often lower at some universities (e.g. tuition waiver programs). Annual escalation applies to all rates.
-        </div>
+        </Help>
         <div className="grid gap-0 mb-2">
           <Row label="PhD — Domestic, Year 1-2" desc="Monthly tuition charged to grant" k="domPhDYr12" step="10" min="0" max="5000" fmt={f$} />
           <Row label="PhD — Domestic, Year 3+" desc="Monthly tuition charged to grant" k="domPhDYr3plus" step="10" min="0" max="5000" fmt={f$} />

@@ -10,10 +10,10 @@ const MIN_PASSWORD = 10;
 const card = { background: "white", border: "1px solid #e5e7eb", borderRadius: 10, padding: 20, marginBottom: 16 };
 const h2 = { fontSize: 14, fontWeight: 600, color: "#111827", marginBottom: 12 };
 const input = { border: "1px solid #d1d5db", borderRadius: 6, padding: "8px 10px", fontSize: 13, width: "100%", boxSizing: "border-box" };
-const lab = { display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4, marginTop: 10 };
+const lab = { display: "block", fontSize: 13, color: "#4b5563", marginBottom: 4, marginTop: 10 };
 const btn = { background: "#1d4ed8", color: "white", border: "none", borderRadius: 6, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
-const btnGrey = { background: "#f3f4f6", color: "#374151", border: "none", borderRadius: 6, padding: "6px 10px", fontSize: 12, cursor: "pointer" };
-const btnRed = { background: "#fee2e2", color: "#b91c1c", border: "none", borderRadius: 6, padding: "6px 10px", fontSize: 12, cursor: "pointer" };
+const btnGrey = { background: "#f3f4f6", color: "#374151", border: "none", borderRadius: 6, padding: "6px 10px", fontSize: 13, cursor: "pointer" };
+const btnRed = { background: "#fee2e2", color: "#b91c1c", border: "none", borderRadius: 6, padding: "6px 10px", fontSize: 13, cursor: "pointer" };
 
 async function post(body) {
   const res = await fetch("/api/account", {
@@ -121,18 +121,18 @@ export default function Account() {
   }
 
   if (!loaded) {
-    return <div style={{ padding: 40, fontFamily: "Arial, sans-serif", color: "#9ca3af" }}>Loading...</div>;
+    return <div style={{ padding: 40, fontFamily: "Arial, sans-serif", color: "#4b5563" }}>Loading...</div>;
   }
 
   return (
     <>
       <Head>
-        <title>{LAB_NAME + " — Account"}</title>
+        <title>{LAB_NAME + ": account"}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
       <div style={{ minHeight: "100vh", background: "#f9fafb", fontFamily: "Arial, sans-serif" }}>
         <div style={{ background: HEADER_COLOR, color: "white", padding: "14px 20px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ fontSize: 15, fontWeight: 500 }}>{LAB_NAME} — Account</div>
+          <div style={{ fontSize: 15, fontWeight: 500 }}>{LAB_NAME}: account</div>
           <div style={{ display: "flex", gap: 14, alignItems: "center", fontSize: 13 }}>
             <a href="/" style={{ color: "rgba(255,255,255,0.85)" }}>← Back to dashboard</a>
             <button onClick={handleSignOut} style={{ background: "rgba(255,255,255,0.15)", color: "white", border: "none", borderRadius: 6, padding: "6px 12px", fontSize: 13, cursor: "pointer" }}>Sign out</button>
@@ -142,8 +142,8 @@ export default function Account() {
         <div style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
           <div style={card}>
             <div style={h2}>Signed in as</div>
-            <div style={{ fontSize: 14, color: "#111827" }}>{me.name} <span style={{ color: "#9ca3af" }}>({me.username})</span></div>
-            <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>Role: {me.role === "admin" ? "Admin (can manage accounts)" : "Member"}</div>
+            <div style={{ fontSize: 14, color: "#111827" }}>{me.name} <span style={{ color: "#4b5563" }}>({me.username})</span></div>
+            <div style={{ fontSize: 13, color: "#4b5563", marginTop: 4 }}>Role: {me.role === "admin" ? "Admin (can manage accounts)" : "Member"}</div>
           </div>
 
           <div style={card}>
@@ -155,7 +155,7 @@ export default function Account() {
               <input type="password" autoComplete="new-password" value={pw} onChange={function (e) { setPw(e.target.value); }} required style={input} />
               <label style={lab}>Repeat new password</label>
               <input type="password" autoComplete="new-password" value={pw2} onChange={function (e) { setPw2(e.target.value); }} required style={input} />
-              {pwMsg && <div style={{ fontSize: 12, marginTop: 10, color: pwMsg.bad ? "#dc2626" : "#059669" }}>{pwMsg.text}</div>}
+              {pwMsg && <div style={{ fontSize: 13, marginTop: 10, color: pwMsg.bad ? "#dc2626" : "#047857" }}>{pwMsg.text}</div>}
               <div style={{ marginTop: 14 }}><button type="submit" style={btn}>Change password</button></div>
             </form>
           </div>
@@ -165,7 +165,7 @@ export default function Account() {
               <div style={h2}>Accounts</div>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                 <thead>
-                  <tr style={{ textAlign: "left", color: "#6b7280", fontSize: 11, textTransform: "uppercase" }}>
+                  <tr style={{ textAlign: "left", color: "#4b5563", fontSize: 13, textTransform: "uppercase" }}>
                     <th style={{ padding: "6px 4px" }}>Name</th>
                     <th style={{ padding: "6px 4px" }}>Username</th>
                     <th style={{ padding: "6px 4px" }}>Role</th>
@@ -179,14 +179,14 @@ export default function Account() {
                     return (
                       <tr key={u.username} style={{ borderTop: "1px solid #f3f4f6" }}>
                         <td style={{ padding: "8px 4px" }}>{u.name}{isMe ? " (you)" : ""}</td>
-                        <td style={{ padding: "8px 4px", color: "#6b7280" }}>{u.username}</td>
+                        <td style={{ padding: "8px 4px", color: "#4b5563" }}>{u.username}</td>
                         <td style={{ padding: "8px 4px" }}>
-                          <select value={u.role} onChange={function (e) { handleRole(u.username, e.target.value); }} style={{ fontSize: 12, padding: "3px 4px" }}>
+                          <select value={u.role} onChange={function (e) { handleRole(u.username, e.target.value); }} style={{ fontSize: 13, padding: "3px 4px" }}>
                             <option value="admin">Admin</option>
                             <option value="member">Member</option>
                           </select>
                         </td>
-                        <td style={{ padding: "8px 4px", color: u.hasPassword ? "#059669" : "#d97706", fontSize: 12 }}>
+                        <td style={{ padding: "8px 4px", color: u.hasPassword ? "#047857" : "#b45309", fontSize: 13 }}>
                           {u.hasPassword ? "Active" : u.invitePending ? "Invite sent" : "Invite expired"}
                         </td>
                         <td style={{ padding: "8px 4px", textAlign: "right", whiteSpace: "nowrap" }}>
@@ -222,15 +222,15 @@ export default function Account() {
                 </form>
               </div>
 
-              {adminMsg && <div style={{ fontSize: 12, marginTop: 12, color: adminMsg.bad ? "#dc2626" : "#059669" }}>{adminMsg.text}</div>}
+              {adminMsg && <div style={{ fontSize: 13, marginTop: 12, color: adminMsg.bad ? "#dc2626" : "#047857" }}>{adminMsg.text}</div>}
 
               {inviteLink && (
                 <div style={{ marginTop: 14, background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, padding: 12 }}>
-                  <div style={{ fontSize: 12, color: "#1e40af", marginBottom: 6 }}>
+                  <div style={{ fontSize: 13, color: "#1e40af", marginBottom: 6 }}>
                     One-time link for <b>{inviteLink.username}</b>. Send it to them privately. It works once and expires in 7 days. It is shown only now.
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <input readOnly value={inviteLink.url} onFocus={function (e) { e.target.select(); }} style={{ ...input, fontSize: 12, background: "white" }} />
+                    <input readOnly value={inviteLink.url} onFocus={function (e) { e.target.select(); }} style={{ ...input, fontSize: 13, background: "white" }} />
                     <button onClick={handleCopy} style={btn}>{copied ? "Copied" : "Copy"}</button>
                   </div>
                 </div>
