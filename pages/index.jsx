@@ -453,6 +453,61 @@ function RowDelete({ onDelete, what }) {
     </span>
   );
 }
+// The dots at the end of a row: the less-used actions for that row, and Delete with its Yes or No step.
+function RowMore({ items = [], onDelete, what }) {
+  const [open, setOpen] = useState(false);
+  const [ask, setAsk] = useState(false);
+  if (!open) {
+    return <button title="More actions" aria-label={"More actions for " + (what || "this row")} onClick={() => setOpen(true)}
+      className="px-2.5 py-1.5 text-sm leading-none text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-md align-middle">⋯</button>;
+  }
+  if (ask) {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs align-middle ml-1">
+        <span className="text-gray-600">Delete?</span>
+        <button onClick={() => { setAsk(false); setOpen(false); onDelete(); }} className="px-2 py-1 rounded-md bg-red-600 text-white hover:bg-red-700">Yes</button>
+        <button onClick={() => { setAsk(false); setOpen(false); }} className="px-2 py-1 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200">No</button>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 align-middle ml-1">
+      {items.map((it) => <button key={it.label} onClick={() => { setOpen(false); it.onClick(); }} className="px-3 py-1 text-xs font-medium rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200">{it.label}</button>)}
+      {onDelete && <button onClick={() => setAsk(true)} className="px-3 py-1 text-xs font-medium rounded-md bg-red-50 text-red-700 hover:bg-red-100">Delete</button>}
+      <button aria-label="Close the actions" onClick={() => setOpen(false)} className="px-2 py-1 text-sm leading-none text-gray-500 hover:bg-gray-100 rounded-md">×</button>
+    </span>
+  );
+}
+// Click a column heading to sort by it: once for A to Z or low to high, again to reverse, a third time for the original order.
+function useSort() {
+  const [st, setSt] = useState({ key: null, dir: 1 });
+  const toggle = (k) => setSt((p) => p.key === k ? (p.dir === 1 ? { key: k, dir: -1 } : { key: null, dir: 1 }) : { key: k, dir: 1 });
+  const apply = (rows, get) => {
+    const g = st.key && get[st.key];
+    if (!g) return rows;
+    return rows.slice().sort((a, b) => { const x = g(a), y = g(b); return (x < y ? -1 : x > y ? 1 : 0) * st.dir; });
+  };
+  return { st, toggle, apply };
+}
+function SortTh({ label, k, sort, right, title }) {
+  const on = sort.st.key === k;
+  return (
+    <th className={"py-2 font-medium whitespace-nowrap " + (right ? "pr-6 text-right" : "pr-3 text-left")} aria-sort={on ? (sort.st.dir === 1 ? "ascending" : "descending") : "none"}>
+      <button onClick={() => sort.toggle(k)} title={title || ("Sort by " + label.toLowerCase())} className="uppercase tracking-wide hover:text-gray-900">{label}{on ? (sort.st.dir === 1 ? " ▲" : " ▼") : ""}</button>
+    </th>
+  );
+}
+function PlainTh({ label, right, title }) {
+  return <th title={title} className={"py-2 font-medium whitespace-nowrap " + (right ? "pr-6 text-right" : "pr-3 text-left")}>{label}</th>;
+}
+function SearchBox({ value, onChange, placeholder }) {
+  return <input type="search" aria-label={placeholder} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)}
+    className="border border-gray-300 rounded-md px-3 py-1.5 text-sm w-64 max-w-full mb-3" />;
+}
+// One labelled fact in an opened row.
+function Fact({ label, children }) {
+  return <div><div className="text-xs text-gray-500">{label}</div><div className="text-sm text-gray-800">{children || "—"}</div></div>;
+}
 function FL({ label, children }) {
   return <div><label className="block text-xs text-gray-500 mb-1">{label}</label>{children}</div>;
 }
@@ -1515,6 +1570,8 @@ function Grants({ data, setData, fc, onImportRpb }) {
   const [form, setForm] = useState(null);
   const [infForm, setInfForm] = useState(null);
   const [expandedGrant, setExpandedGrant] = useState(null);
+  const [gq, setGq] = useState("");
+  const gsort = useSort();
   const [expandedFYSection, setExpandedFYSection] = useState({});
   const [actualsGrant, setActualsGrant] = useState(null); // {fyKey: "personnel"|"research"|null}
   const BG = { code:"",funder:"",fullName:"",type:"Operating",startDate:"",endDate:"",totalAward:"",idcRate:0.25,idcExempt:false,notes:"" };
@@ -1657,19 +1714,31 @@ function Grants({ data, setData, fc, onImportRpb }) {
             <div className="flex gap-2"><Btn onClick={saveGrant}>Save</Btn><Btn onClick={() => setForm(null)} v="secondary">Cancel</Btn></div>
           </div>
         )}
+        <SearchBox value={gq} onChange={setGq} placeholder="Search grants or funders" />
         <div className="overflow-x-auto">
           <table className="w-full text-sm tabular-nums">
-            <thead><tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">{["Active","Code","Funder","Type","Dates","Starting balance","Total inflows","IDC","Notes",""].map((h) => <th key={h} className={thc(h, "whitespace-nowrap")} title={h==="IDC" ? "Indirect costs (overhead): the rate your institution charges on eligible direct costs. Capital grants are often exempt. Operating grants are typically 20 to 60%." : undefined}>{h}{h==="IDC" && <span className="ml-1 normal-case text-gray-300 cursor-help">ⓘ</span>}</th>)}</tr></thead>
+            <thead><tr className="text-xs text-gray-500 border-b border-gray-200">
+              <PlainTh label="ACTIVE" title="Only active grants are counted in the forecast and the portfolio total." />
+              <SortTh label="Grant" k="code" sort={gsort} />
+              <SortTh label="Runs" k="end" sort={gsort} title="Sort by end date" />
+              <SortTh label="Starting balance" k="award" sort={gsort} right title={"Sort by the balance at the start of the forecast (" + FC0.slice(0, 7) + ")"} />
+              <PlainTh label="PLANNED INFLOWS" title="All inflows and installments entered below for this grant, past and future." />
+              <PlainTh label="OVERHEAD" title="Indirect costs: the rate the institution charges on eligible direct costs. Exempt means none is charged." />
+              <th></th>
+            </tr></thead>
             <tbody>
-              {D.grants.map((g) => (
+              {gsort.apply(D.grants.filter((g) => { const t = gq.trim().toLowerCase(); return !t || (g.code + " " + (g.funder || "") + " " + (g.type || "") + " " + (g.notes || "")).toLowerCase().includes(t); }),
+                { code: (g) => String(g.code || "").toLowerCase(), end: (g) => g.endDate || "9999", award: (g) => +g.totalAward || 0 }).map((g) => (
                 <tr key={g.id} className={"border-b border-gray-50 " + (!g.active?"opacity-50":"")}>
                   <td className="py-2 pr-3">
                     <button onClick={() => toggleGrant(g.id)} className={"px-2 py-0.5 rounded text-xs font-medium " + (g.active?"bg-green-100 text-green-800":"bg-gray-100 text-gray-500")}>{g.active?"YES":"NO"}</button>
                   </td>
-                  <td className="py-2 pr-3 font-medium text-blue-700">{g.code}</td>
-                  <td className="py-2 pr-3 text-gray-600">{g.funder}</td>
-                  <td className="py-2 pr-3"><Badge c={g.type==="Capital"?"amber":"blue"}>{g.type}</Badge></td>
-                  <td className="py-2 pr-3 text-xs text-gray-500">{g.startDate&&g.startDate.slice(0,7)} – {g.endDate&&g.endDate.slice(0,7)}</td>
+                  <td className="py-2 pr-3" title={g.notes || undefined}>
+                    <div className="font-medium text-gray-900">{g.code}</div>
+                    <div className="text-xs text-gray-500">{[g.funder, g.type].filter(Boolean).join(" · ")}</div>
+                    {g.notes && <div className="text-xs text-gray-500 max-w-xs truncate">{g.notes}</div>}
+                  </td>
+                  <td className="py-2 pr-3 text-xs text-gray-500 whitespace-nowrap">{g.startDate&&g.startDate.slice(0,7)} to {g.endDate ? g.endDate.slice(0,7) : "open"}</td>
                   <td className="py-2 pr-6 font-medium text-right">{f$(g.totalAward)}</td>
                   <td className="py-2 pr-3">
                     {(() => {
@@ -1678,17 +1747,17 @@ function Grants({ data, setData, fc, onImportRpb }) {
                         .reduce((s, i) => s + (+i.amount || 0), 0);
                       const count = D.inflows.filter((i) => i.grantId === g.id).length;
                       return total > 0
-                        ? <span className="font-medium text-green-700">{f$(total)}<span className="text-xs text-gray-400 font-normal ml-1">({count} installment{count!==1?"s":""})</span></span>
-                        : <span className="text-gray-300 text-xs">none scheduled</span>;
+                        ? <span className="font-medium text-gray-900">{f$(total)}<span className="text-xs text-gray-500 font-normal ml-1">in {count} installment{count!==1?"s":""}</span></span>
+                        : <span className="text-gray-500 text-xs">none planned</span>;
                     })()}
                   </td>
-                  <td className="py-2 pr-3 text-center">{g.idcExempt?<Badge c="gray">Exempt</Badge>:<Badge c="purple">{fp(g.idcRate)}</Badge>}</td>
-                  <td className="py-2 pr-3 text-xs text-gray-400 max-w-[120px] truncate">{g.notes}</td>
-                  <td className="py-2 whitespace-nowrap">
-                    <Btn onClick={() => setExpandedGrant(expandedGrant===g.id?null:g.id)} v="secondary" sm>{expandedGrant===g.id?"▲ Hide":"▼ FY"}</Btn>
-                    <Btn onClick={() => setActualsGrant(actualsGrant===g.id?null:g.id)} v="secondary" sm>{actualsGrant===g.id?"▲ Actuals":"▼ Actuals"}</Btn>
+                  <td className="py-2 pr-3 text-sm text-gray-800">{g.idcExempt ? "Exempt" : fp(g.idcRate)}</td>
+                  <td className="py-2 whitespace-nowrap text-right">
                     <Btn onClick={() => setForm({...g})} v="ghost" sm>Edit</Btn>
-                    <RowDelete onDelete={() => deleteGrant(g.id)} what="this grant" />
+                    <RowMore what={g.code} onDelete={() => deleteGrant(g.id)} items={[
+                      { label: expandedGrant===g.id ? "Hide year by year" : "Year by year", onClick: () => setExpandedGrant(expandedGrant===g.id?null:g.id) },
+                      { label: actualsGrant===g.id ? "Hide actuals" : "Actuals", onClick: () => setActualsGrant(actualsGrant===g.id?null:g.id) },
+                    ]} />
                   </td>
                 </tr>
               ))}
@@ -1754,6 +1823,9 @@ function People({ data, setData }) {
   const D = safe(data);
   const [form, setForm] = useState(null);
   const [paidId, setPaidId] = useState(null);
+  const [q, setQ] = useState("");
+  const [openRow, setOpenRow] = useState(null);
+  const sort = useSort();
   const paidPerson = paidId ? D.people.find((p) => p.id === paidId) : null;
   // Planned salary for one person on one grant in one month: the forecast's own calculation.
   const plannedFn = (p, grantId, ym) => personGrantMonth(p, grantId, new Date(ym + "-01T00:00:00Z"), D);
@@ -1960,40 +2032,48 @@ function People({ data, setData }) {
             <div className="flex gap-2"><Btn onClick={savePerson}>Save</Btn><Btn onClick={() => setForm(null)} v="secondary">Cancel</Btn></div>
           </div>
         )}
+        <SearchBox value={q} onChange={setQ} placeholder="Search people, roles or grants" />
         <div className="overflow-x-auto">
           <table className="w-full text-sm tabular-nums">
-            <thead><tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">{["Active","Name","Role","Status","Yr","Start","Base/mo","Grant charge/mo","Allocations","Fellowship",""].map((h) => <th key={h} className={thc(h, "whitespace-nowrap")} title={h==="IDC" ? "Indirect costs (overhead): the rate your institution charges on eligible direct costs. Capital grants are often exempt. Operating grants are typically 20 to 60%." : undefined}>{h}{h==="IDC" && <span className="ml-1 normal-case text-gray-300 cursor-help">ⓘ</span>}</th>)}</tr></thead>
+            <thead><tr className="text-xs text-gray-500 border-b border-gray-200">
+              <PlainTh label="ACTIVE" title="Whether this person shows on the Lab Members tab. The end date, not this switch, is what stops the forecast." />
+              <SortTh label="Name" k="name" sort={sort} />
+              <SortTh label="Monthly base" k="base" sort={sort} right />
+              <PlainTh label="COST TO GRANTS / MONTH" title="What the grants pay each month: base plus benefits, or stipend plus tuition less any fellowship." />
+              <PlainTh label="PAID FROM" />
+              <th></th>
+            </tr></thead>
             <tbody>
-              {D.people.map((p) => {
+              {sort.apply(D.people.filter((p) => {
+                const t = q.trim().toLowerCase();
+                if (!t) return true;
+                const codes = (p.allocations || []).map((a) => { const g = D.grants.find((x) => x.id === a.grantId); return g ? g.code : ""; }).join(" ");
+                return (p.name + " " + p.role + " " + codes + " " + (p.fellowship || "")).toLowerCase().includes(t);
+              }), { name: (p) => String(p.name || "").replace(/^(dr|prof)\.?\s+/i, "").toLowerCase(), base: (p) => +p.baseMonthly || 0 }).map((p) => {
                 const y = yrs(p.startDate, new Date());
                 const isS = ["PhD Student","MSc Student"].includes(p.role);
                 const yrStr = isS ? "Yr "+(Math.floor(y)+1) : p.role==="Postdoc" ? "PD"+(Math.floor(y)+1) : "—";
                 const late = (p.role==="PhD Student"&&y>=4)||(p.role==="MSc Student"&&y>=2);
+                const isOpen = openRow === p.id;
                 return (
-                  <tr key={p.id} className={"border-b border-gray-50 " + (!p.active ? "opacity-40" : "")}>
+                  <React.Fragment key={p.id}>
+                  <tr className={"border-b border-gray-50 " + (!p.active ? "opacity-40" : "")}>
                     <td className="py-2 pr-3">
                       <button onClick={() => togglePerson(p.id)}
                         className={"px-2 py-0.5 rounded text-xs font-medium " + (p.active ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-500")}>
                         {p.active ? "YES" : "NO"}
                       </button>
                     </td>
-                    <td className="py-2 pr-3 font-medium">
-                      {p.name}
+                    <td className="py-2 pr-3">
+                      <button onClick={() => setOpenRow(isOpen ? null : p.id)} aria-expanded={isOpen} title="Show or hide this person's details" className="font-medium text-left hover:underline">{isOpen ? "▾ " : "▸ "}{p.name}</button>
+                      <div className="text-xs text-gray-500 ml-4">{p.role}{yrStr !== "—" ? " · " : ""}{yrStr !== "—" && <span className={late ? "text-red-600 font-medium" : ""}>{isS ? "year " + (Math.floor(y)+1) : "postdoc year " + (Math.floor(y)+1)}{late ? " (past the usual length)" : ""}</span>}</div>
                       {(() => {
                         const gap = firstUnallocatedDate(p);
                         if (!gap) return null;
-                        return <div className="text-xs text-yellow-600 font-normal mt-0.5">⚠ Unallocated from {gap}</div>;
+                        return <div className="text-xs text-amber-700 font-medium mt-0.5 ml-4">No grant assigned from {gap}</div>;
                       })()}
                     </td>
-                    <td className="py-2 pr-3"><Badge c={p.role==="Postdoc"?"blue":p.role==="Research Staff"?"gray":"green"}>{p.role}</Badge></td>
-                    <td className={"py-2 pr-3 text-sm font-medium " + (late?"text-red-600":"text-gray-600")}>{yrStr}</td>
-                    <td className="py-2 pr-3 text-xs text-gray-500">{p.startDate}</td>
                     <td className="py-2 pr-6 font-medium text-right">{f$(p.baseMonthly)}</td>
-                    <td className="py-2 pr-3">
-                      {["PhD Student","MSc Student"].includes(p.role)
-                        ? <Badge c={p.studentStatus==="International"?"amber":"blue"}>{p.studentStatus||"Domestic"}</Badge>
-                        : <Badge c="gray">N/A</Badge>}
-                    </td>
                     <td className="py-2 pr-3 font-medium text-xs">
                       {["PhD Student","MSc Student"].includes(p.role) ? (() => {
                         const now = new Date();
@@ -2032,13 +2112,27 @@ function People({ data, setData }) {
                         );
                       })}
                     </td>
-                    <td className="py-2 pr-3 text-xs text-gray-500">{p.fellowship||"—"}</td>
-                    <td className="py-2 whitespace-nowrap">
-                      <Btn onClick={() => { setPaidId(p.id); window.scrollTo({ top: 0, behavior: "smooth" }); }} v="ghost" sm>Paid</Btn>
+                    <td className="py-2 whitespace-nowrap text-right">
                       <Btn onClick={() => setForm({...p})} v="ghost" sm>Edit</Btn>
-                      <RowDelete onDelete={() => deletePerson(p.id)} what="this person" />
+                      <RowMore what={p.name} items={[{ label: "Paid between", onClick: () => { setPaidId(p.id); window.scrollTo({ top: 0, behavior: "smooth" }); } }]} onDelete={() => deletePerson(p.id)} />
                     </td>
                   </tr>
+                  {isOpen && (
+                    <tr className="border-b border-gray-100 bg-gray-50">
+                      <td></td>
+                      <td colSpan={5} className="py-3 pr-3">
+                        <div className="grid gap-x-6 gap-y-2" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))" }}>
+                          <Fact label="Start">{p.startDate}</Fact>
+                          <Fact label="Expected end">{p.endDate}</Fact>
+                          {isS && <Fact label="Tuition status">{p.studentStatus || "Domestic"}</Fact>}
+                          <Fact label="Benefits">{isS ? "None (student)" : p.benefits ? Math.round((+p.benefitsRate || 0.21) * 100) + "%" : "None"}</Fact>
+                          <Fact label="Fellowship">{p.fellowship}</Fact>
+                          <Fact label="Notes">{p.notes}</Fact>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                 );
               })}
             </tbody>
@@ -2056,6 +2150,7 @@ function Research({ data, setData }) {
   const [filter, setFilter] = useState("");
   const [monthFilter, setMonthFilter] = useState("");
   const [grantFilter, setGrantFilter] = useState("");
+  const sort = useSort();
   const BR = { grantId:"",category:"",monthlyBase:"",escalation:0,from:"",to:"",notes:"" };
   // When adding new item, pre-select the currently filtered grant
   function openNewForm() { setForm({...BR, grantId: grantFilter || ""}); }
@@ -2172,30 +2267,43 @@ function Research({ data, setData }) {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm tabular-nums">
-            <thead><tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">{["Category","Grant","Monthly/mo","Esc.","Active period","Period total","Notes",""].map((h) => <th key={h} className={thc(h)}>{h}</th>)}</tr></thead>
+            <thead><tr className="text-xs text-gray-500 border-b border-gray-200">
+              <SortTh label="Category" k="category" sort={sort} />
+              <SortTh label="Grant" k="grant" sort={sort} />
+              <SortTh label="Per month" k="monthly" sort={sort} right />
+              <SortTh label="Months it applies" k="from" sort={sort} />
+              <PlainTh label="TOTAL FOR THOSE MONTHS" />
+              <th></th>
+            </tr></thead>
             <tbody>
-              {filtered.map((r) => {
+              {sort.apply(filtered, {
+                category: (r) => String(r.category || "").toLowerCase(),
+                grant: (r) => { const g = D.grants.find((x) => x.id === r.grantId); return g ? String(g.code).toLowerCase() : ""; },
+                monthly: (r) => +r.monthlyBase || 0,
+                from: (r) => r.from || "",
+              }).map((r) => {
                 const g = D.grants.find((g) => g.id===r.grantId);
                 return (
                   <tr key={r.id} className="border-b border-gray-50">
-                    <td className="py-2 pr-3 font-medium text-green-800 whitespace-nowrap">{r.category}</td>
+                    <td className="py-2 pr-3">
+                      <div className="font-medium text-gray-900 whitespace-nowrap">{r.category}{r.source === "workday" && <span className="ml-2 px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 text-xs font-normal" title="Imported from a Workday ledger">Workday</span>}</div>
+                      {r.notes && <div className="text-xs text-gray-500 max-w-md truncate" title={r.notes}>{r.notes}</div>}
+                    </td>
                     <td className="py-2 pr-3"><Badge c="blue">{g?g.code:"—"}</Badge></td>
-                    <td className="py-2 pr-6 font-medium text-right">{f$(r.monthlyBase)}</td>
-                    <td className={"py-2 pr-3 text-xs " + (+r.escalation>0?"text-amber-700 font-medium":"text-gray-400")}>{+r.escalation>0?fp(r.escalation):"—"}</td>
+                    <td className="py-2 pr-6 font-medium text-right">{f$(r.monthlyBase)}{+r.escalation > 0 && <div className="text-xs text-gray-500 font-normal" title="Yearly increase applied in the forecast">+{fp(r.escalation)} a year</div>}</td>
                     <td className="py-2 pr-3 text-xs text-gray-500">
                       {r.from || r.to
-                        ? <span className="text-blue-600">{r.from||"start"} → {r.to||"ongoing"}</span>
-                        : <span className="text-gray-400">full forecast</span>}
+                        ? <span>{r.from||"start"} to {r.to||"ongoing"}</span>
+                        : <span>whole forecast</span>}
                     </td>
                     <td className="py-2 pr-3 text-sm">
                       {r.from && r.to
                         ? <span className="font-medium text-gray-800">{f$(+r.monthlyBase * countMonths(r.from, r.to))}<span className="text-xs text-gray-400 font-normal ml-1">({countMonths(r.from, r.to)}mo)</span></span>
                         : <span className="text-gray-400 text-xs">ongoing</span>}
                     </td>
-                    <td className="py-2 pr-3 text-xs text-gray-400">{r.notes}</td>
-                    <td className="py-2 whitespace-nowrap">
+                    <td className="py-2 whitespace-nowrap text-right">
                       <Btn onClick={() => setForm({...r})} v="ghost" sm>Edit</Btn>
-                      <RowDelete onDelete={() => deleteResearch(r.id)} what="this research line" />
+                      <RowMore what="this research line" onDelete={() => deleteResearch(r.id)} />
                     </td>
                   </tr>
                 );
