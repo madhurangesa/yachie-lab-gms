@@ -194,9 +194,9 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
     });
   }
 
-  function TagSelect({ value, onChange }) {
+  function TagSelect({ value, onChange, name }) {
     return (
-      <select value={value || ""} onChange={onChange}
+      <select aria-label={"Research tag for " + (name || "this category")} value={value || ""} onChange={onChange}
         className={"border rounded-md px-2 py-1 text-sm bg-white " + (value ? "border-gray-300" : "border-red-400 bg-red-50")}>
         <option value="">Choose a tag...</option>
         {allCats.map(function (c) { return <option key={c} value={c}>{c}</option>; })}
@@ -352,7 +352,7 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
                       <td className={tdR}>{k.lines}</td>
                       <td className={tdR}>{money(k.total)}</td>
                       <td className={td}>
-                        <TagSelect value={map[k.key]} onChange={function (e) { handleTag(k.key, e.target.value); }} />
+                        <TagSelect name={k.key} value={map[k.key]} onChange={function (e) { handleTag(k.key, e.target.value); }} />
                         {isDraft && <span className="ml-2 text-xs text-amber-600">suggested</span>}
                       </td>
                     </tr>
@@ -385,7 +385,7 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
                   return (
                     <tr key={b.id} className={"border-b border-gray-100 " + (picked[b.id] ? "" : "opacity-60")}>
                       <td className={td}>
-                        <input type="checkbox" checked={!!picked[b.id]} disabled={nothing}
+                        <input aria-label={"Import " + b.grantCode + " " + ymLabel(b.ym)} type="checkbox" checked={!!picked[b.id]} disabled={nothing}
                           onChange={function (e) { handlePick(b.id, e.target.checked); }} />
                       </td>
                       <td className={td + " font-medium"}>{b.grantCode}</td>
@@ -443,7 +443,7 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
                 return (
                   <tr key={k} className="border-b border-gray-100">
                     <td className={td}>{k}</td>
-                    <td className={td}><TagSelect value={savedMap[k]} onChange={function (e) { handleSavedTag(k, e.target.value); }} /></td>
+                    <td className={td}><TagSelect name={k} value={savedMap[k]} onChange={function (e) { handleSavedTag(k, e.target.value); }} /></td>
                   </tr>
                 );
               })}

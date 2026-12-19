@@ -91,7 +91,7 @@ export default function RpifBuilder({ app, program, calc, data, today, upd, updR
                     <td className={TD}>{p.label || "Unnamed"}{!p.personId && <span className="text-[11px] text-gray-400"> · to be hired</span>}</td>
                     <td className={TD}>{p.role || ""}</td>
                     <td className={TD}>
-                      <select className={inp + " max-w-[220px]"} value={personRpifGroup(p)} onChange={(e) => updRow("people", p.id, { rpifGroup: e.target.value })}>
+                      <select aria-label={"RPIF box for " + (p.label || "this person")} className={inp + " max-w-[220px]"} value={personRpifGroup(p)} onChange={(e) => updRow("people", p.id, { rpifGroup: e.target.value })}>
                         {RPIF_GROUPS.map(function (g) { return <option key={g[0]} value={g[0]}>{g[1]}</option>; })}
                         <option value="none">Not counted</option>
                       </select>

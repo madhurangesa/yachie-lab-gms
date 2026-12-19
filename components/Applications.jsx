@@ -239,7 +239,7 @@ function Categories({ data, setData }) {
         The starting list comes from the lab's past budgets. Rename one by typing over it. A category used by an application cannot be deleted.
       </Help>
       <div className="flex items-center gap-2 mb-3">
-        <input className={inp + " max-w-xs"} placeholder="New category" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+        <input aria-label="New category" className={inp + " max-w-xs"} placeholder="New category" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
         <button className={btn} onClick={add}>+ Add category</button>
       </div>
       {msg && <div className="mb-2"><Note level="warn">{msg}</Note></div>}
@@ -250,7 +250,7 @@ function Categories({ data, setData }) {
             const n = uses(c);
             return (
               <tr key={c}>
-                <td className={TD}><input className={inp} defaultValue={c} onBlur={(e) => { if (e.target.value.trim() !== c) rename(c, e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }} /></td>
+                <td className={TD}><input aria-label={"Name of category " + c} className={inp} defaultValue={c} onBlur={(e) => { if (e.target.value.trim() !== c) rename(c, e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }} /></td>
                 <td className={TD + " text-xs text-gray-500 whitespace-nowrap"}>{n ? n + " cost line" + (n === 1 ? "" : "s") : "Not used yet"}</td>
                 <td className={TD + " whitespace-nowrap text-right"}>{n ? <span className="text-xs text-gray-400">in use</span> : <AskDelete what="this category" onDelete={() => remove(c)} />}</td>
               </tr>
@@ -406,7 +406,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
         <div className={CARD_TITLE + " mb-1"}>People</div>
         <Help>Pick from Lab Members, or add someone to be hired: a postdoc, a graduate student, an undergraduate or staff. The monthly amount is copied in when you add a person (for someone to be hired, the typical amount for that role in the lab), and you can change it here without changing Lab Members. Everyone listed here is also counted in the trainee boxes of the RPIF.</Help>
         <div className="flex items-center gap-2 flex-wrap mb-3">
-          <select className={inp + " max-w-xs"} value={pick} onChange={(e) => setPick(e.target.value)}>
+          <select aria-label="Choose a lab member" className={inp + " max-w-xs"} value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">Choose a lab member...</option>
             {members.map(function (m) { return <option key={m.id} value={m.id}>{m.name} ({m.role})</option>; })}
           </select>
@@ -488,7 +488,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
                             <button className="text-xs text-gray-500 underline" onClick={() => { setAddFor(null); setNewCat(""); }}>Cancel</button>
                           </span>
                         ) : (
-                          <select className={inp + " min-w-[170px]" + (notOk ? " border-red-400" : "")} value={c.category}
+                          <select aria-label="Budget line" className={inp + " min-w-[170px]" + (notOk ? " border-red-400" : "")} value={c.category}
                             onChange={(e) => { if (e.target.value === "__add__") { setAddFor(c.id); setNewCat(""); } else updRow("costs", c.id, { category: e.target.value }); }}>
                             {(cats.indexOf(c.category) < 0 && c.category ? [c.category] : []).concat(cats).map(function (k) { return <option key={k}>{k}</option>; })}
                             {!calc.lines.ownCost && <option value="__add__">+ Add a category...</option>}
@@ -497,9 +497,9 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
                         {notOk && <div className="text-[11px] text-red-600">not eligible on this program</div>}
                         {calc.lines.ownCost && cats.indexOf(c.category) < 0 && <div className="text-[11px] text-red-600">not a line on this program: pick one from the list</div>}
                       </td>
-                      <td className={TD}><textarea rows={Math.max(1, Math.ceil(((c.description || "").length || 1) / 34))} className={inp + " min-w-[240px] resize-y leading-snug"} value={c.description || ""} onChange={(e) => updRow("costs", c.id, { description: e.target.value })} /></td>
+                      <td className={TD}><textarea aria-label="Description" rows={Math.max(1, Math.ceil(((c.description || "").length || 1) / 34))} className={inp + " min-w-[240px] resize-y leading-snug"} value={c.description || ""} onChange={(e) => updRow("costs", c.id, { description: e.target.value })} /></td>
                       {calc.years.map(function (y) {
-                        return <td key={y.index} className={TD}><input type="number" className={inb + " w-24 text-right ml-auto block"} value={(c.amounts || [])[y.index] === undefined ? "" : c.amounts[y.index]}
+                        return <td key={y.index} className={TD}><input aria-label={y.label + " amount"} type="number" className={inb + " w-24 text-right ml-auto block"} value={(c.amounts || [])[y.index] === undefined ? "" : c.amounts[y.index]}
                           onChange={(e) => { const a = (c.amounts || []).slice(); while (a.length < N) a.push(""); a[y.index] = e.target.value; updRow("costs", c.id, { amounts: a }); }} /></td>;
                       })}
                       <td className={TD_R + " font-medium"}>{dollars(c.total)}</td>

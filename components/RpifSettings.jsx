@@ -124,10 +124,10 @@ export default function RpifSettings({ data, setData, makeId }) {
                 const st = certState(c.expires, today);
                 return (
                   <tr key={c.id}>
-                    <td className={TD}><select className={inp} value={c.type || "biosafety"} onChange={(e) => setCert(c.id, { type: e.target.value })}>{CERT_TYPES.map(function (t) { return <option key={t[0]} value={t[0]}>{t[1]}</option>; })}</select></td>
-                    <td className={TD}><input className={inp} value={c.number || ""} placeholder="for example B25-0127" onChange={(e) => setCert(c.id, { number: e.target.value })} /></td>
-                    <td className={TD}><input className={inp} value={c.title || ""} onChange={(e) => setCert(c.id, { title: e.target.value })} /></td>
-                    <td className={TD}><input type="date" className={inp} value={c.expires || ""} onChange={(e) => setCert(c.id, { expires: e.target.value })} /></td>
+                    <td className={TD}><select aria-label="Certificate type" className={inp} value={c.type || "biosafety"} onChange={(e) => setCert(c.id, { type: e.target.value })}>{CERT_TYPES.map(function (t) { return <option key={t[0]} value={t[0]}>{t[1]}</option>; })}</select></td>
+                    <td className={TD}><input aria-label="Certificate number" className={inp} value={c.number || ""} placeholder="for example B25-0127" onChange={(e) => setCert(c.id, { number: e.target.value })} /></td>
+                    <td className={TD}><input aria-label="Certificate title" className={inp} value={c.title || ""} onChange={(e) => setCert(c.id, { title: e.target.value })} /></td>
+                    <td className={TD}><input aria-label="Expiry date" type="date" className={inp} value={c.expires || ""} onChange={(e) => setCert(c.id, { expires: e.target.value })} /></td>
                     <td className={TD + " whitespace-nowrap text-xs " + (st === "expired" ? "text-red-600 font-medium" : st === "soon" ? "text-amber-700 font-medium" : "text-gray-400")}>
                       {st === "expired" ? "Expired" : st === "soon" ? "Expires within 90 days" : c.expires ? "Current" : "No expiry entered"}
                     </td>

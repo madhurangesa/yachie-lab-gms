@@ -132,7 +132,7 @@ export default function QuarterlyReport({ data, setData, forecastFn, fc0, labNam
       <div className="bg-white border border-gray-200 rounded-lg p-4 gms-no-print">
         <div className="flex items-center gap-3 flex-wrap">
           <div className={CARD_TITLE}>Quarterly report</div>
-          <select value={quarter.key} onChange={(e) => setQKey(e.target.value)} className="border border-gray-300 rounded-md px-2 py-1.5 text-sm bg-white">
+          <select aria-label="Quarter" value={quarter.key} onChange={(e) => setQKey(e.target.value)} className="border border-gray-300 rounded-md px-2 py-1.5 text-sm bg-white">
             {quarters.map(function (q) { return <option key={q.key} value={q.key}>{q.label} ({q.range})</option>; })}
           </select>
           <button onClick={savePdf} className="font-medium rounded-md px-4 py-2 text-sm bg-blue-700 text-white hover:bg-blue-800">Save as PDF</button>
@@ -287,7 +287,7 @@ export default function QuarterlyReport({ data, setData, forecastFn, fc0, labNam
               {rep.flags.map(function (f, i) { return <li key={i}>{f}</li>; })}
             </ul>
           )}
-          <textarea
+          <textarea aria-label="Notes for this quarter"
             value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
             placeholder="Your notes for this quarter (decisions needed, context). Saved with the report."
             className="gms-no-print mt-2 w-full border border-gray-300 rounded-md px-2 py-1.5 text-xs"
