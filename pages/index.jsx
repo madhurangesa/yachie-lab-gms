@@ -1070,7 +1070,81 @@ function ScenarioPanel({ data, fc, scenarioPeople, setScenarioPeople, scenarioLa
   );
 }
 
-function Dashboard({ data, fc, fcMonths, setFcMonths }) {
+// What needs a decision soon, worked out from the forecast. Red means act now, amber means look at this.
+//  - a grant whose balance goes below zero before it ends
+//  - a grant ending within six months, with what would be left unspent
+//  - a person with no grant assigned from some date in the next twelve months
+//  - the portfolio as a whole going negative inside the forecast
+function monthsFromStart(iso) {
+  const a = new Date(FC0 + "T00:00:00Z"), b = new Date(iso + (iso.length === 7 ? "-01" : "") + "T00:00:00Z");
+  return (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
+}
+function monthName(idx) { return addMo(FC0, idx).toLocaleDateString("en-US", { year: "numeric", month: "short", timeZone: "UTC" }); }
+function needsAttention(D, fc) {
+  const out = [];
+  if (!fc.length) return out;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const nowIdx = Math.max(0, Math.min(fc.length - 1, monthsFromStart(todayIso)));
+  const ag = D.grants.filter((g) => g && g.active);
+  ag.forEach((g, gi) => {
+    const endIdx = g.endDate ? monthsFromStart(g.endDate) : null;
+    const balNow = fc[nowIdx]["b" + gi] || 0;
+    let negIdx = -1;
+    for (let i = nowIdx; i < fc.length; i++) { if ((fc[i]["b" + gi] || 0) < 0) { negIdx = i; break; } }
+    const mo = moLeft(g.endDate);
+    if (balNow < 0) {
+      out.push({ level: "red", when: nowIdx, tab: "grants", who: g.code, text: "is overspent by " + f$(-balNow) + " as of this month." });
+    } else if (negIdx >= 0 && (endIdx === null || negIdx <= endIdx)) {
+      const early = endIdx !== null ? endIdx - negIdx : null;
+      out.push({ level: negIdx - nowIdx <= 6 ? "red" : "amber", when: negIdx, tab: "grants", who: g.code,
+        text: "runs out of money in " + monthName(negIdx) + (early ? ", " + early + " month" + (early === 1 ? "" : "s") + " before it ends." : early === 0 ? ", the month it ends." : ".") });
+    } else if (mo !== null && mo <= 6) {
+      const at = endIdx !== null && endIdx >= 0 ? Math.min(endIdx, fc.length - 1) : null;
+      const left = at !== null && endIdx < fc.length ? (fc[at]["b" + gi] || 0) : null;
+      out.push({ level: mo <= 3 ? "red" : "amber", when: endIdx === null ? nowIdx : endIdx, tab: "grants", who: g.code,
+        text: (mo <= 0 ? "ended in " + monthName(endIdx) + " and is still marked active" : "ends in " + mo + " month" + (mo === 1 ? "" : "s") + " (" + monthName(endIdx) + ")")
+          + (left !== null && left >= 1 ? ", with " + f$(left) + " projected unspent." : ".") });
+    }
+  });
+  D.people.forEach((p) => {
+    if (!p || p.active === false) return;
+    if (p.endDate && p.endDate < todayIso) return;
+    const gap = firstUnallocatedDate(p);
+    if (!gap) return;
+    const gapIdx = monthsFromStart(gap);
+    if (gapIdx - nowIdx > 12) return;
+    out.push({ level: gapIdx - nowIdx <= 3 ? "red" : "amber", when: gapIdx, tab: "people", who: p.name,
+      text: gapIdx <= nowIdx ? "has no grant assigned (since " + gap.slice(0, 7) + ")." : "has no grant assigned from " + monthName(gapIdx) + "." });
+  });
+  for (let i = nowIdx; i < fc.length; i++) {
+    if ((fc[i].portBal || 0) < 0) { out.push({ level: i - nowIdx <= 12 ? "red" : "amber", when: i, tab: "grants", who: "The portfolio as a whole", text: "goes negative in " + monthName(i) + "." }); break; }
+  }
+  return out.sort((a, b) => (a.level === b.level ? a.when - b.when : a.level === "red" ? -1 : 1));
+}
+function NeedsAttention({ items, goTab }) {
+  // The five most pressing show at once (red first, then soonest). The rest are one click away.
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, 5);
+  const reds = items.filter((x) => x.level === "red").length;
+  return (
+    <Card>
+      <SH title={"Needs attention" + (items.length ? ": " + items.length + (reds ? ", " + reds + " to act on now" : "") : "")} />
+      {items.length === 0 ? <div className="text-sm text-gray-600">Nothing needs attention right now: no grant runs out or ends within six months, and nobody has a funding gap in the next twelve.</div> : (
+        <ul className="divide-y divide-gray-100">
+          {shown.map((it, i) => (
+            <li key={i} className="py-2 flex items-start gap-3">
+              <span className={"mt-1.5 w-2.5 h-2.5 rounded-full flex-shrink-0 " + (it.level === "red" ? "bg-red-500" : "bg-amber-400")} title={it.level === "red" ? "Act now" : "Look at this"} />
+              <span className="text-sm text-gray-800 flex-1"><span className="font-medium">{it.who}</span> {it.text}</span>
+              {goTab && <button onClick={() => goTab(it.tab)} className="text-xs text-blue-700 hover:underline whitespace-nowrap">Open {it.tab === "people" ? "People" : "Grants"}</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length > 5 && <button onClick={() => setAll(!all)} className="mt-2 text-xs text-blue-700 hover:underline">{all ? "Show the first 5 only" : "Show " + (items.length - 5) + " more"}</button>}
+    </Card>
+  );
+}
+function Dashboard({ data, fc, fcMonths, setFcMonths, goTab }) {
   const [tab, setTab] = useState("portfolio");
   const [scenarioOn, setScenarioOn] = useState(false);
   const [scenarioPeople, setScenarioPeople] = useState([]);
@@ -1110,14 +1184,17 @@ function Dashboard({ data, fc, fcMonths, setFcMonths }) {
     visibleAg.reduce((s, g) => s + (r["b"+ag.indexOf(g)] || 0), 0) < 0
   );
   const tabs = [["portfolio","Portfolio balance"],["pergrant","Per-grant"],["burn","Monthly burn"],["idc","IDC breakdown"],["cashflow","Cash flow"]];
+  const attention = needsAttention(D, fc);
+  const endLabel = fc.length ? monthName(fc.length - 1) : "";
   return (
     <div className="space-y-4">
+      <NeedsAttention items={attention} goTab={goTab} />
       <div className="flex gap-3 flex-wrap items-start">
         <Metric label="Total portfolio" value={f$(totalAward)} sub={visibleAg.length + " of " + ag.length + " grant" + (ag.length!==1?"s":"") + (excludedGrants.length > 0 ? " shown" : "")} />
         <Metric label="Avg monthly personnel" value={f$(avgPersonnel)} sub="salaries + benefits + tuition" />
         <Metric label="Avg monthly research" value={f$(avgResearch)} sub="non-personnel direct costs" />
-        <Metric label="Avg monthly IDC" value={f$(avgIDC)} sub="overhead charged" />
-        <Metric label={"Balance at " + fc.length + "mo"} value={f$(lastBal)} sub="end of forecast" warn={lastBal<0} />
+        <Metric label="Avg monthly IDC" value={f$(avgIDC)} sub="indirect costs charged" />
+        <Metric label={"Balance at " + fc.length + "mo"} value={f$(lastBal)} sub={"end of forecast, " + endLabel} warn={lastBal<0} />
         <div className="flex-shrink-0 pt-1 space-y-1">
           <div className="flex items-center gap-3 bg-white border border-gray-200 rounded-lg px-3 py-2">
             <span className="text-xs text-gray-500 whitespace-nowrap">Forecast</span>
@@ -1134,10 +1211,10 @@ function Dashboard({ data, fc, fcMonths, setFcMonths }) {
           </div>
           <button
             onClick={() => setScenarioOn((v) => !v)}
-            className={"w-full px-4 py-2 rounded-lg text-sm font-medium border-2 transition-colors no-print " +
+            className={"w-full px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors no-print " +
               (scenarioOn
                 ? "bg-amber-600 text-white border-amber-600"
-                : "bg-white text-amber-700 border-amber-400 hover:bg-amber-50")}
+                : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50")}
           >
             {scenarioOn ? "Exit scenario mode" : "Scenario mode"}
           </button>
@@ -1271,12 +1348,15 @@ function Dashboard({ data, fc, fcMonths, setFcMonths }) {
       <Card>
         <SH title="Grant status" />
         <div className="overflow-x-auto">
-          <table className="w-full text-sm tabular-nums" style={{ tableLayout:"fixed", minWidth:680 }}>
+          <table className="w-full text-sm tabular-nums" style={{ minWidth:680 }}>
             <thead>
               <tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">
-                {["Grant","Funder","Type","Balance (Apr 25)","IDC","36mo balance","Mo left","Status"].map((h) => (
-                  <th key={h} className="py-2 pr-2 text-left font-medium">{h}</th>
-                ))}
+                <th className="py-2 pr-2 text-left font-medium">Grant</th>
+                <th className="py-2 pr-6 text-right font-medium">Starting balance</th>
+                <th className="py-2 pr-2 text-left font-medium">IDC</th>
+                <th className="py-2 pr-6 text-right font-medium">{"Balance at " + fc.length + "mo"}</th>
+                <th className="py-2 pr-2 text-left font-medium">Months left</th>
+                <th className="py-2 pr-2 text-left font-medium">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -1285,16 +1365,14 @@ function Dashboard({ data, fc, fcMonths, setFcMonths }) {
                 const bal = aIdx >= 0 && fc.length ? fc[fc.length-1]["b"+aIdx] : null;
                 const mo = moLeft(g.endDate);
                 const st = !g.active?"inactive":mo!==null&&mo<=3?"expiring":bal!==null&&bal<0?"depleted":bal!==null&&bal/(+g.totalAward||1)<0.1?"low":"active";
-                const sc = { active:"bg-green-50 text-green-800", inactive:"bg-gray-100 text-gray-500", expiring:"bg-red-50 text-red-700", depleted:"bg-red-100 text-red-800", low:"bg-amber-50 text-amber-700" };
+                const sc = { active:"bg-gray-100 text-gray-700", inactive:"bg-gray-100 text-gray-600", expiring:"bg-red-50 text-red-700", depleted:"bg-red-50 text-red-700", low:"bg-amber-50 text-amber-800" };
                 return (
                   <tr key={g.id} className={"border-b border-gray-50 " + (!g.active?"opacity-50":"")}>
-                    <td className="py-2 pr-2 font-medium text-blue-700">{g.code}</td>
-                    <td className="py-2 pr-2 text-gray-600">{g.funder}</td>
-                    <td className="py-2 pr-2"><Badge c={g.type==="Capital"?"amber":"blue"}>{g.type}</Badge></td>
-                    <td className="py-2 pr-2 text-right">{f$(g.totalAward)}</td>
-                    <td className="py-2 pr-2 text-center">{g.idcExempt?<Badge c="gray">Exempt</Badge>:<Badge c="purple">{fp(g.idcRate)}</Badge>}</td>
-                    <td className={"py-2 pr-2 text-right font-medium " + (bal!==null&&bal<0?"text-red-600":bal!==null&&bal<50000?"text-amber-600":"text-green-700")}>{bal!==null?f$(bal):"—"}</td>
-                    <td className={"py-2 pr-2 text-center text-xs " + (mo!==null&&mo<=12?"text-red-600 font-medium":"text-gray-500")}>{mo!==null?mo+"mo":"—"}</td>
+                    <td className="py-2 pr-2"><div className="font-medium text-gray-900">{g.code}</div><div className="text-xs text-gray-500">{[g.funder, g.type].filter(Boolean).join(" · ")}</div></td>
+                    <td className="py-2 pr-6 text-right">{f$(g.totalAward)}</td>
+                    <td className="py-2 pr-2">{g.idcExempt ? "Exempt" : fp(g.idcRate)}</td>
+                    <td className={"py-2 pr-6 text-right font-medium " + (bal!==null&&bal<0?"text-red-600":"text-gray-900")}>{bal!==null?f$(bal):"—"}</td>
+                    <td className={"py-2 pr-2 " + (g.active&&mo!==null&&mo<=6?"text-red-600 font-medium":"text-gray-700")}>{mo===null ? "—" : mo<=0 ? "ended" : mo}</td>
                     <td className="py-2">
                       <span className={"inline-block px-2 py-0.5 rounded text-xs font-medium " + sc[st]}>{st}</span>
                       {(() => {
@@ -2948,7 +3026,7 @@ export default function Home() {
           </div>
         )}
         <div className="p-4">
-          {tab==="dashboard" && <Dashboard data={data} fc={fc} fcMonths={fcMonths} setFcMonths={setFcMonths} />}
+          {tab==="dashboard" && <Dashboard data={data} fc={fc} fcMonths={fcMonths} setFcMonths={setFcMonths} goTab={setTab} />}
           {tab==="grants"    && rpbOpen && <RpbImport part="import" onClose={() => setRpbOpen(false)} data={D} setData={setData} fc0={FC0} makeId={uid} userName={userName} onBackup={backupJson} />}
           {tab==="grants"    && <Grants    data={data} setData={setData} fc={fc} onImportRpb={() => { setRpbOpen(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
           {tab==="grants"    && <RpbImport part="onfile" data={D} setData={setData} fc0={FC0} makeId={uid} userName={userName} onBackup={backupJson} />}
