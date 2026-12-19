@@ -277,6 +277,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
   const certs = Array.isArray(data.certificates) ? data.certificates : [];
   const [pick, setPick] = useState("");
   const [step, setStep] = useState("details");
+  const [openRow, setOpenRow] = useState({});
   const [addFor, setAddFor] = useState(null);   // cost line that is getting a brand new category
   const [newCat, setNewCat] = useState("");
   function confirmNewCat(costId) {
@@ -418,29 +419,42 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
         {calc.people.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead><tr><th className={TH}>Name</th><th className={TH}>Role</th>{personLines.length > 1 && <th className={TH}>Budget line</th>}<th className={TH_R}>Monthly</th><th className={TH}>Benefits</th><th className={TH_R}>Effort %</th><th className={TH}>Years</th>{yearHead}<th className={TH_R}>Total</th><th className={TH}></th></tr></thead>
+              <thead><tr><th className={TH}>Name</th>{personLines.length > 1 && <th className={TH}>Budget line</th>}<th className={TH_R}>Monthly</th><th className={TH_R}>Effort %</th><th className={TH}>Years</th><th className={TH_R}>Total</th><th className={TH}></th></tr></thead>
               <tbody>
                 {calc.people.map(function (p) {
-                  return (
+                  const isOpen = !!openRow[p.id];
+                  const benText = p.benefits ? "+ " + pctText(p.benefitsRate) + " benefits" : "no benefits";
+                  return [
                     <tr key={p.id}>
-                      <td className={TD}><input className={inp + " min-w-[150px]"} value={p.label || ""} onChange={(e) => updRow("people", p.id, { label: e.target.value })} />{!p.personId && <div className="text-[11px] text-gray-400">to be hired</div>}</td>
-                      <td className={TD}><input className={inp + " min-w-[110px]"} value={p.role || ""} onChange={(e) => updRow("people", p.id, { role: e.target.value })} /></td>
-                      {personLines.length > 1 && <td className={TD}><select className={inp + " min-w-[130px]"} value={p.line} onChange={(e) => updRow("people", p.id, { line: e.target.value })}>{personLines.map(function (l) { return <option key={l}>{l}</option>; })}</select></td>}
-                      <td className={TD}><input type="number" className={inb + " w-24 text-right"} value={p.monthly} onChange={(e) => updRow("people", p.id, { monthly: e.target.value })} /></td>
-                      <td className={TD + " whitespace-nowrap"}>
-                        <label className="inline-flex items-center gap-1 text-xs"><input type="checkbox" checked={!!p.benefits} onChange={(e) => updRow("people", p.id, { benefits: e.target.checked })} />
-                          {p.benefits ? <span><input type="number" className={inb + " w-16 inline-block"} value={Math.round((parseFloat(p.benefitsRate) || 0) * 10000) / 100} onChange={(e) => updRow("people", p.id, { benefitsRate: (parseFloat(e.target.value) || 0) / 100 })} /> %</span> : "none"}
-                        </label>
+                      <td className={TD}>
+                        <div className="flex items-start gap-1">
+                          <button aria-expanded={isOpen} aria-label={(isOpen ? "Hide" : "Show") + " role, benefits and yearly amounts for " + (p.label || "this person")} title="Role, benefits and amounts by year" onClick={() => setOpenRow(function (o) { return Object.assign({}, o, { [p.id]: !o[p.id] }); })} className="px-1.5 py-1 text-sm text-gray-600 hover:bg-gray-100 rounded-md">{isOpen ? "▾" : "▸"}</button>
+                          <div className="flex-1">
+                            <input aria-label="Name" className={inp + " min-w-[170px]"} value={p.label || ""} onChange={(e) => updRow("people", p.id, { label: e.target.value })} />
+                            <div className="text-xs text-gray-600 mt-0.5">{p.role || "No role"}{!p.personId ? " · to be hired" : ""}</div>
+                          </div>
+                        </div>
                       </td>
-                      <td className={TD}><input type="number" className={inb + " w-16 text-right"} value={p.pct} onChange={(e) => updRow("people", p.id, { pct: e.target.value })} /></td>
+                      {personLines.length > 1 && <td className={TD}><select aria-label="Budget line" className={inp + " min-w-[130px]"} value={p.line} onChange={(e) => updRow("people", p.id, { line: e.target.value })}>{personLines.map(function (l) { return <option key={l}>{l}</option>; })}</select></td>}
+                      <td className={TD}><input aria-label="Monthly amount" type="number" className={inb + " w-24 text-right ml-auto block"} value={p.monthly} onChange={(e) => updRow("people", p.id, { monthly: e.target.value })} /><div className="text-xs text-gray-600 text-right mt-0.5">{benText}</div></td>
+                      <td className={TD}><input aria-label="Effort percent" type="number" className={inb + " w-16 text-right ml-auto block"} value={p.pct} onChange={(e) => updRow("people", p.id, { pct: e.target.value })} /></td>
                       <td className={TD + " whitespace-nowrap text-xs"}>
-                        <input type="number" min="1" max={N} className={inb + " w-12 inline-block"} value={p.fromYear} onChange={(e) => updRow("people", p.id, { fromYear: e.target.value })} /> to <input type="number" min="1" max={N} className={inb + " w-12 inline-block"} value={p.toYear} onChange={(e) => updRow("people", p.id, { toYear: e.target.value })} />
+                        <input aria-label="From year" type="number" min="1" max={N} className={inb + " w-12 inline-block"} value={p.fromYear} onChange={(e) => updRow("people", p.id, { fromYear: e.target.value })} /> to <input aria-label="To year" type="number" min="1" max={N} className={inb + " w-12 inline-block"} value={p.toYear} onChange={(e) => updRow("people", p.id, { toYear: e.target.value })} />
                       </td>
-                      {p.byYear.map(function (v, i) { return <td key={i} className={TD_R}>{v ? dollars(v) : ""}</td>; })}
                       <td className={TD_R + " font-medium"}>{dollars(p.total)}</td>
                       <td className={TD + " whitespace-nowrap"}><AskDelete what="this person from the application" onDelete={() => delRow("people", p.id)} /></td>
-                    </tr>
-                  );
+                    </tr>,
+                    isOpen && <tr key={p.id + "-more"} className="bg-gray-50">
+                      <td className={TD} colSpan={personLines.length > 1 ? 7 : 6}>
+                        <div className="flex items-end gap-x-6 gap-y-2 flex-wrap pl-8">
+                          <label className={lab}>Role<input className={inp + " min-w-[150px]"} value={p.role || ""} onChange={(e) => updRow("people", p.id, { role: e.target.value })} /></label>
+                          <label className="inline-flex items-center gap-1.5 text-sm text-gray-800 pb-1"><input type="checkbox" checked={!!p.benefits} onChange={(e) => updRow("people", p.id, { benefits: e.target.checked })} />Benefits</label>
+                          {p.benefits && <label className={lab}>Benefits rate (%)<input type="number" className={inb + " w-20 block"} value={Math.round((parseFloat(p.benefitsRate) || 0) * 10000) / 100} onChange={(e) => updRow("people", p.id, { benefitsRate: (parseFloat(e.target.value) || 0) / 100 })} /></label>}
+                          {calc.years.map(function (y, i) { return <div key={y.index} className="text-right"><div className="text-xs text-gray-600">{y.label}</div><div className="text-sm tabular-nums text-gray-800 pb-1">{p.byYear[i] ? dollars(p.byYear[i]) : "none"}</div></div>; })}
+                        </div>
+                      </td>
+                    </tr>,
+                  ];
                 })}
               </tbody>
             </table>

@@ -222,18 +222,16 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
       <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE + " mb-1"}>Workday versus the system: {summary.grantLabel || "unknown grant"}</div>
         {!g && <Box tone="bad">This grant is not in the system, so there is nothing to compare against. Workday code: {summary.grantCode || "none found"}.</Box>}
-        <Help>Salaries and benefits are compared with the People section. Everything else is compared with the Research section. A difference of a dollar or more is shown in red. Nothing is changed by this view.</Help>
+        <Help>Each amount is from Workday, with the system's figure for the same month under it. Salaries and benefits are compared with the People section. Everything else is compared with the Research section. A difference of a dollar or more is shown in red. Nothing is changed by this view.</Help>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead><tr className="border-b border-gray-200">
               <th className={th}>Month</th>
-              <th className={th + " text-right"}>Workday salaries + benefits</th>
-              <th className={th + " text-right"}>System people</th>
+              <th className={th + " text-right"}>Salaries and benefits</th>
               <th className={th + " text-right"}>Difference</th>
-              <th className={th + " text-right"}>Workday other costs</th>
-              <th className={th + " text-right"}>System research</th>
+              <th className={th + " text-right"}>Other costs</th>
               <th className={th + " text-right"}>Difference</th>
-              <th className={th + " text-right"}>Workday indirects</th>
+              <th className={th + " text-right"}>IDC</th>
             </tr></thead>
             <tbody>
               {rowsOut.map(function (r) {
@@ -242,11 +240,9 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
                 return (
                   <tr key={r.ym} className="border-b border-gray-100">
                     <td className={td}>{ymLabel(r.ym)}</td>
-                    <td className={tdR}>{money(r.wdPay)}</td>
-                    <td className={tdR}>{r.sys ? money(r.sys.pers) : "n/a"}</td>
+                    <td className={tdR}>{money(r.wdPay)}<div className="text-xs text-gray-600 font-normal">{r.sys ? "system " + money(r.sys.pers) : "not in system"}</div></td>
                     <td className={tdR + " " + (r.sys ? flag(dp) : "")}>{r.sys ? money(dp) : ""}</td>
-                    <td className={tdR}>{money(r.wdOther)}</td>
-                    <td className={tdR}>{r.sys ? money(r.sys.res) : "n/a"}</td>
+                    <td className={tdR}>{money(r.wdOther)}<div className="text-xs text-gray-600 font-normal">{r.sys ? "system " + money(r.sys.res) : "not in system"}</div></td>
                     <td className={tdR + " " + (r.sys ? flag(dr) : "")}>{r.sys ? money(dr) : ""}</td>
                     <td className={tdR}>{money(r.wdIdc)}</td>
                   </tr>
@@ -375,11 +371,8 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
                 <th className={th}>Grant</th>
                 <th className={th}>Month</th>
                 <th className={th + " text-right"}>To import</th>
-                <th className={th}>As</th>
-                <th className={th + " text-right"}>Already in system (by hand)</th>
-                <th className={th + " text-right"}>Earlier import (replaced)</th>
-                <th className={th + " text-right"}>Workday salaries</th>
-                <th className={th + " text-right"}>System people</th>
+                <th className={th + " text-right"}>Already in system</th>
+                <th className={th + " text-right"}>Salaries (not imported)</th>
               </tr></thead>
               <tbody>
                 {plan.blocks.map(function (b) {
@@ -395,16 +388,20 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
                       </td>
                       <td className={td + " font-medium"}>{b.grantCode}</td>
                       <td className={td + " whitespace-nowrap"}>{ymLabel(b.ym)}</td>
-                      <td className={tdR}>{money(b.research)}</td>
-                      <td className={td + " text-xs"}>
-                        {catList.map(function (c) { return c.category + " " + money(c.total); }).join("; ")}
-                        {b.untagged !== 0 && <span className="text-red-600"> {money(b.untagged)} not tagged yet</span>}
-                        {b.skipped !== 0 && <span className="text-gray-400"> {money(b.skipped)} skipped</span>}
+                      <td className={tdR}>{money(b.research)}
+                        <div className="text-xs text-gray-600 font-normal">
+                          {catList.map(function (c) { return c.category + " " + money(c.total); }).join("; ")}
+                          {b.untagged !== 0 && <span className="text-red-600">{catList.length ? "; " : ""}{money(b.untagged)} not tagged yet</span>}
+                          {b.skipped !== 0 && <span>{catList.length || b.untagged !== 0 ? "; " : ""}{money(b.skipped)} skipped</span>}
+                        </div>
                       </td>
-                      <td className={tdR + " " + (ex.manual ? "text-amber-700 font-medium" : "")}>{money(ex.manual)}</td>
-                      <td className={tdR}>{money(ex.imported)}</td>
-                      <td className={tdR}>{money(b.payroll)}</td>
-                      <td className={tdR + " " + (sys && Math.abs(b.payroll - sys.pers) >= 1 ? "text-red-600" : "")}>{sys ? money(sys.pers) : "n/a"}</td>
+                      <td className={tdR}>
+                        <span className={ex.manual ? "text-amber-700 font-medium" : ""}>{money(ex.manual)}</span>
+                        <div className="text-xs text-gray-600 font-normal">{ex.manual ? "entered by hand" : ""}{ex.manual && ex.imported ? "; " : ""}{ex.imported ? money(ex.imported) + " from an earlier import, replaced" : ""}</div>
+                      </td>
+                      <td className={tdR}>{money(b.payroll)}
+                        <div className={"text-xs font-normal " + (sys && Math.abs(b.payroll - sys.pers) >= 1 ? "text-red-600" : "text-gray-600")}>{sys ? "system " + money(sys.pers) : "not in system"}</div>
+                      </td>
                     </tr>
                   );
                 })}
