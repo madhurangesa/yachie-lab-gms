@@ -1720,10 +1720,10 @@ function Grants({ data, setData, fc, onImportRpb }) {
             <thead><tr className="text-xs text-gray-500 border-b border-gray-200">
               <PlainTh label="ACTIVE" title="Only active grants are counted in the forecast and the portfolio total." />
               <SortTh label="Grant" k="code" sort={gsort} />
-              <SortTh label="Runs" k="end" sort={gsort} title="Sort by end date" />
+              <SortTh label="Dates" k="end" sort={gsort} title="Sort by end date" />
               <SortTh label="Starting balance" k="award" sort={gsort} right title={"Sort by the balance at the start of the forecast (" + FC0.slice(0, 7) + ")"} />
               <PlainTh label="PLANNED INFLOWS" title="All inflows and installments entered below for this grant, past and future." />
-              <PlainTh label="OVERHEAD" title="Indirect costs: the rate the institution charges on eligible direct costs. Exempt means none is charged." />
+              <PlainTh label="IDC" title="Indirect costs: the rate the institution charges on eligible direct costs. Exempt means none is charged." />
               <th></th>
             </tr></thead>
             <tbody>
@@ -1755,7 +1755,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
                   <td className="py-2 whitespace-nowrap text-right">
                     <Btn onClick={() => setForm({...g})} v="ghost" sm>Edit</Btn>
                     <RowMore what={g.code} onDelete={() => deleteGrant(g.id)} items={[
-                      { label: expandedGrant===g.id ? "Hide year by year" : "Year by year", onClick: () => setExpandedGrant(expandedGrant===g.id?null:g.id) },
+                      { label: expandedGrant===g.id ? "Hide FY" : "FY", onClick: () => setExpandedGrant(expandedGrant===g.id?null:g.id) },
                       { label: actualsGrant===g.id ? "Hide actuals" : "Actuals", onClick: () => setActualsGrant(actualsGrant===g.id?null:g.id) },
                     ]} />
                   </td>
@@ -2271,8 +2271,8 @@ function Research({ data, setData }) {
               <SortTh label="Category" k="category" sort={sort} />
               <SortTh label="Grant" k="grant" sort={sort} />
               <SortTh label="Per month" k="monthly" sort={sort} right />
-              <SortTh label="Months it applies" k="from" sort={sort} />
-              <PlainTh label="TOTAL FOR THOSE MONTHS" />
+              <SortTh label="Active period" k="from" sort={sort} />
+              <PlainTh label="PERIOD TOTAL" />
               <th></th>
             </tr></thead>
             <tbody>
@@ -2290,7 +2290,7 @@ function Research({ data, setData }) {
                       {r.notes && <div className="text-xs text-gray-500 max-w-md truncate" title={r.notes}>{r.notes}</div>}
                     </td>
                     <td className="py-2 pr-3"><Badge c="blue">{g?g.code:"—"}</Badge></td>
-                    <td className="py-2 pr-6 font-medium text-right">{f$(r.monthlyBase)}{+r.escalation > 0 && <div className="text-xs text-gray-500 font-normal" title="Yearly increase applied in the forecast">+{fp(r.escalation)} a year</div>}</td>
+                    <td className="py-2 pr-6 font-medium text-right">{f$(r.monthlyBase)}{+r.escalation > 0 && <div className="text-xs text-gray-500 font-normal" title="Annual escalation applied in the forecast">Esc. {fp(r.escalation)}</div>}</td>
                     <td className="py-2 pr-3 text-xs text-gray-500">
                       {r.from || r.to
                         ? <span>{r.from||"start"} to {r.to||"ongoing"}</span>
