@@ -9,7 +9,7 @@
  */
 import { useState } from "react";
 import { parseRpb, planRpb, rpbRecord } from "../lib/rpb";
-import { money, dollars, localToday, TH, TH_R, TD, TD_R, CARD_TITLE } from "./ui";
+import { money, dollars, localToday, TH, TH_R, TD, TD_R, CARD_TITLE, Help } from "./ui";
 
 const th = TH, thR = TH_R, td = TD, tdR = TD_R;
 const inp = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white w-full";
@@ -210,10 +210,10 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
           <div className={CARD_TITLE + ""}>Import an RPB</div>
           {onClose && <button onClick={() => { reset(); setDone(""); onClose(); }} className="text-xs text-gray-500 underline">Close</button>}
         </div>
-        <p className="text-xs text-gray-500 mb-3">
+        <Help>
           Drop the Research Project Budget PDF from Research Services to add a new grant, or to update one that is already here (more money, a new end date, a new rate).
           The PDF is read on your computer and is not stored. Nothing is saved until you press Apply.
-        </p>
+        </Help>
         <div
           onDragOver={(e) => { e.preventDefault(); if (!dragging) setDragging(true); }}
           onDragLeave={() => setDragging(false)}
@@ -306,7 +306,7 @@ export default function RpbImport({ data, setData, fc0, makeId, userName, onBack
                 </tbody>
               </table>
             )}
-            <div className="text-xs text-gray-500">An RPB gives the budget for each year, not the day the money arrives. The date defaults to the start of the budget year. Change it if you know the instalment date.</div>
+            <Help>An RPB gives the budget for each year, not the day the money arrives. The date defaults to the start of the budget year. Change it if you know the instalment date.</Help>
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">

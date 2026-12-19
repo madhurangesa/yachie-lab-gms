@@ -9,7 +9,7 @@
  * A planned application never touches real grant balances.
  */
 import { useMemo, useState } from "react";
-import { dollars, localToday, TH, TH_R, TD, TD_R, CARD_TITLE, SUB_TITLE } from "./ui";
+import { dollars, localToday, TH, TH_R, TD, TD_R, CARD_TITLE, SUB_TITLE, Help } from "./ui";
 import { STARTER_PROGRAMS, SPONSOR_TYPES, sponsorLabel, programStale, calcBudget, checkBudget, blankApplication, yearsOf, budgetCats, programLines } from "../lib/budget";
 import { buildBudgetWorkbook } from "../lib/budget-xlsx";
 import { buildJustificationDocx } from "../lib/budget-docx";
@@ -83,7 +83,7 @@ function ProgramForm({ p, data, onChange, onDone }) {
       </div>
       <div className="border border-gray-200 bg-white rounded-md p-3">
         <div className="text-sm font-medium text-gray-800">Budget lines on the sponsor's form</div>
-        <div className="text-xs text-gray-500 mb-2">Type the lines exactly as the sponsor's budget form names them, one per row. An application on this program then offers these lines, and the budget comes out in the sponsor's layout. Leave both empty to use one Personnel line and the lab's general budget categories.</div>
+        <Help>Type the lines exactly as the sponsor's budget form names them, one per row. An application on this program then offers these lines, and the budget comes out in the sponsor's layout. Leave both empty to use one Personnel line and the lab's general budget categories.</Help>
         <div className="grid gap-3 md:grid-cols-3">
           <label className={lab}>Personnel lines
             <textarea rows={Math.max(3, personText.split("\n").length)} className={inp} placeholder={"for example\nResearch Staff\nTrainees"} value={personText} onChange={(e) => { setPersonText(e.target.value); setLines(e.target.value, costText, lines.roundTo); }} />
@@ -111,7 +111,7 @@ function ProgramForm({ p, data, onChange, onDone }) {
           })}
         </div>
       </div>
-      <div className="flex gap-2"><button className={btn} onClick={onDone}>Done</button></div>
+      <div className="flex gap-2"><button className={btn} onClick={onDone}>Close</button></div>
     </div>
   );
 }
@@ -143,10 +143,10 @@ function Programs({ data, setData, makeId, today }) {
           <button className={btn} onClick={addBlank}>+ Add program</button>
         </div>
       </div>
-      <p className="text-xs text-gray-500 mb-3">
+      <Help>
         One card per program you apply to, with its rules. Budgets use the card you pick. The cards are a checklist to speed you up: the sponsor's current guide always wins.
         A card not checked for over a year is flagged.
-      </p>
+      </Help>
       {programs.length === 0 ? (
         <div className="text-sm text-gray-500">No programs yet. Add the starter cards to begin, then check each one against the sponsor's guide.</div>
       ) : (
@@ -175,7 +175,7 @@ function Programs({ data, setData, makeId, today }) {
                     {p.sourceUrl && <div className="text-xs mt-2"><a className="text-blue-700 underline" href={p.sourceUrl} target="_blank" rel="noreferrer">Open the source page</a></div>}
                   </td></tr>
                 ) : (
-                  p.rules ? <tr key={p.id + "-r"}><td colSpan={6} className="pb-3 pr-3 text-xs text-gray-600 border-b border-gray-100">{p.rules}</td></tr> : null
+                  null
                 ),
               ];
             })}
@@ -230,10 +230,10 @@ function Categories({ data, setData }) {
   return (
     <div className="bg-white border border-gray-200 rounded-lg p-4 max-w-2xl">
       <div className={CARD_TITLE}>Budget categories</div>
-      <p className="text-xs text-gray-500 mb-3">
+      <Help>
         The lab's general cost categories. They are used for any program whose card has no budget lines of its own. A program with its own lines (CIHR, for example) uses those instead. This list is separate from the detailed categories on the Research tab.
         The starting list comes from the lab's past budgets. Rename one by typing over it. A category used by an application cannot be deleted.
-      </p>
+      </Help>
       <div className="flex items-center gap-2 mb-3">
         <input className={inp + " max-w-xs"} placeholder="New category" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
         <button className={btn} onClick={add}>+ Add category</button>
@@ -367,7 +367,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
 
       <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE + " mb-1"}>People</div>
-        <p className="text-xs text-gray-500 mb-2">Pick from Lab Members, or add someone to be hired: a postdoc, a graduate student, an undergraduate or staff. The monthly amount is copied in when you add a person (for someone to be hired, the typical amount for that role in the lab), and you can change it here without changing Lab Members. Everyone listed here is also counted in the trainee boxes of the RPIF.</p>
+        <Help>Pick from Lab Members, or add someone to be hired: a postdoc, a graduate student, an undergraduate or staff. The monthly amount is copied in when you add a person (for someone to be hired, the typical amount for that role in the lab), and you can change it here without changing Lab Members. Everyone listed here is also counted in the trainee boxes of the RPIF.</Help>
         <div className="flex items-center gap-2 flex-wrap mb-3">
           <select className={inp + " max-w-xs"} value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">Choose a lab member...</option>
@@ -488,7 +488,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
             <tr><td className={TD + " font-semibold"}>Total request</td>{calc.total.map(function (v, i) { return <td key={i} className={TD_R + " font-semibold"}>{dollars(v)}</td>; })}<td className={TD_R + " font-semibold"}>{dollars(calc.sums.total)}</td>{calc.form.roundTo > 0 && <td className={TD_R + " font-semibold"}>{dollars(calc.form.total)}</td>}</tr>
           </tbody>
         </table>
-        <div className="text-xs text-gray-500 mt-2">The Excel file has the same numbers with live formulas, one row per budget line. The Word file is draft justification wording to edit.{calc.form.roundTo > 0 ? " The Sponsor form column is each line as a total for the whole term, rounded to " + dollars(calc.form.roundTo) + "." : ""}</div>
+        <Help>The Excel file has the same numbers with live formulas, one row per budget line. The Word file is draft justification wording to edit.{calc.form.roundTo > 0 ? " The Sponsor form column is each line as a total for the whole term, rounded to " + dollars(calc.form.roundTo) + "." : ""}</Help>
       </div>
 
       <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
@@ -504,7 +504,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
 
       <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE + " mb-1"}>Certificates for this project</div>
-        <p className="text-xs text-gray-500 mb-2">Tick the ones this project needs. They come from the Certificates list in Settings and will fill the RPIF.</p>
+        <Help>Tick the ones this project needs. They come from the Certificates list in Settings and will fill the RPIF.</Help>
         {certs.length === 0 ? <div className="text-sm text-gray-500">No certificates in Settings yet.</div> : (
           <div className="space-y-1">
             {certs.map(function (c) {
@@ -572,7 +572,7 @@ export default function Applications({ data, setData, makeId, userName }) {
             <div className={CARD_TITLE}>Grant applications</div>
             <button className={btn} onClick={addApp}>+ New application</button>
           </div>
-          <p className="text-xs text-gray-500 mb-3">Plan a grant before you apply: pick the program, the people and the costs, and download the budget. Nothing here changes real grant balances.</p>
+          <Help>Plan a grant before you apply: pick the program, the people and the costs, and download the budget. Nothing here changes real grant balances.</Help>
           {apps.length === 0 ? (
             <div className="text-sm text-gray-500">No applications yet.</div>
           ) : (

@@ -7,7 +7,7 @@
  * ethics, animal care and biosafety certificates.
  */
 import { useState } from "react";
-import { localToday, TH, TD, CARD_TITLE } from "./ui";
+import { localToday, TH, TD, CARD_TITLE, Help } from "./ui";
 
 const inp = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white w-full";
 const lab = "text-xs text-gray-600";
@@ -89,7 +89,7 @@ export default function RpifSettings({ data, setData, makeId }) {
     <div className="space-y-4 mt-4">
       <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE}>Principal Investigator details for the RPIF</div>
-        <p className="text-xs text-gray-500 mb-3">Entered once and reused on every Research Project Information Form. Changes save on their own.</p>
+        <Help>Entered once and reused on every Research Project Information Form. Changes save on their own.</Help>
         <div className="grid gap-3 md:grid-cols-3">
           {PROFILE_FIELDS.map(function (f) {
             return <label key={f[0]} className={lab}>{f[1]}<input className={inp} value={profile[f[0]] || ""} onChange={(e) => setProfile(f[0], e.target.value)} /></label>;
@@ -113,7 +113,7 @@ export default function RpifSettings({ data, setData, makeId }) {
           <div className={CARD_TITLE}>Certificates</div>
           <button onClick={() => addCert()} className="font-medium rounded-md px-4 py-2 text-sm bg-blue-700 text-white hover:bg-blue-800">+ Add certificate</button>
         </div>
-        <p className="text-xs text-gray-500 mb-2">The lab's current ethics, animal care and biosafety certificates. Applications pick from this list, and the RPIF is filled from it.</p>
+        <Help>The lab's current ethics, animal care and biosafety certificates. Applications pick from this list, and the RPIF is filled from it.</Help>
         {certs.length === 0 ? (
           <div className="text-sm text-gray-500">No certificates yet.</div>
         ) : (

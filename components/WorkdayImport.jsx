@@ -13,7 +13,7 @@ import {
   SKIP, detectKind, parseDetail, parseSummary, buildPlan, existingForMonth,
   rowsForBlocks, suggestCategory, matchGrant,
 } from "../lib/workday";
-import { money, TH, TH_R, TD, TD_R, CARD_TITLE } from "./ui";
+import { money, TH, TH_R, TD, TD_R, CARD_TITLE, Help, dateTime } from "./ui";
 
 const ymLabel = function (ym) {
   const d = new Date(ym + "-01T00:00:00Z");
@@ -222,7 +222,7 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
       <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE + " mb-1"}>Workday versus the system: {summary.grantLabel || "unknown grant"}</div>
         {!g && <Box tone="bad">This grant is not in the system, so there is nothing to compare against. Workday code: {summary.grantCode || "none found"}.</Box>}
-        <p className="text-xs text-gray-500 mb-3">Salaries and benefits are compared with the People section. Everything else is compared with the Research section. A difference of a dollar or more is shown in red. Nothing is changed by this view.</p>
+        <Help>Salaries and benefits are compared with the People section. Everything else is compared with the Research section. A difference of a dollar or more is shown in red. Nothing is changed by this view.</Help>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead><tr className="border-b border-gray-200">
@@ -266,10 +266,10 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
     <div className="space-y-4">
       <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE + " mb-2"}>Import from Workday</div>
-        <p className="text-xs text-gray-500 mb-3">
+        <Help>
           Upload a Workday Excel export. An <b>expense detail</b> file (click a total in the Grants Ledger Summary, then Export to Excel) fills the Research tab.
           A <b>Grants Ledger Summary</b> file gives a month by month comparison. Nothing is saved until you press Apply.
-        </p>
+        </Help>
         <div
           onDragOver={(e) => { e.preventDefault(); if (!dragging) setDragging(true); }}
           onDragLeave={() => setDragging(false)}
@@ -287,7 +287,7 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
             {(detail || summary || error) && <button onClick={reset} className="text-xs text-gray-500 underline">Clear</button>}
           </div>
         </div>
-        <details className="mt-3 text-xs text-gray-600" open={!detail && !summary}>
+        <details className="mt-3 text-xs text-gray-600">
           <summary className="cursor-pointer text-sm font-medium text-gray-700">Which Excel files to download from Workday</summary>
           <div className="mt-3 grid gap-4 md:grid-cols-2">
             <div>
@@ -365,9 +365,9 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
           </div>
 
           <div className="text-sm font-medium text-gray-800 mt-6 mb-1">Step 2: choose the months to import</div>
-          <p className="text-xs text-gray-500 mb-3">
+          <Help>
             Salary and benefit lines are never imported. They are shown against the People section so you can see the difference. Months that already have lines you entered by hand start unticked, because importing on top would count those costs twice.
-          </p>
+          </Help>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead><tr className="border-b border-gray-200">
@@ -426,7 +426,7 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
 
       <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE + " mb-1"}>Saved tags</div>
-        <p className="text-xs text-gray-500 mb-3">How each Workday spend category is filed. Change a tag here and it applies to the next import.</p>
+        <Help>How each Workday spend category is filed. Change a tag here and it applies to the next import.</Help>
         {savedKeys.length === 0 ? (
           <div className="text-xs text-gray-400">No tags saved yet. They appear here after your first import.</div>
         ) : (
@@ -458,7 +458,7 @@ export default function WorkdayImport({ data, setData, cats, systemMonth, onBack
               {log.slice().reverse().map(function (e, i) {
                 return (
                   <tr key={i} className="border-b border-gray-100">
-                    <td className={td + " whitespace-nowrap"}>{new Date(e.at).toLocaleString()}</td>
+                    <td className={td + " whitespace-nowrap"}>{dateTime(e.at)}</td>
                     <td className={td}>{e.by}</td>
                     <td className={td + " text-xs"}>{e.file}</td>
                     <td className={tdR}>{e.grantMonths}</td>

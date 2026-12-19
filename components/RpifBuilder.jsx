@@ -8,7 +8,7 @@
  * copy from UBC, kept with the app. Nothing here signs the form.
  */
 import { useMemo, useRef, useState } from "react";
-import { TH, TD, CARD_TITLE, SUB_TITLE } from "./ui";
+import { TH, TD, CARD_TITLE, SUB_TITLE, Help } from "./ui";
 import { RPIF_GROUPS, planRpif, fillRpif, personRpifGroup, rpifGroupLabel } from "../lib/rpif";
 
 const inp = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white w-full";
@@ -62,7 +62,7 @@ export default function RpifBuilder({ app, program, calc, data, today, upd, updR
         <div className={CARD_TITLE}>RPIF</div>
         <button className={btn} disabled={busy || bad.length > 0} onClick={() => make(null)}>{busy ? "Filling..." : "Download filled RPIF (PDF)"}</button>
       </div>
-      <p className="text-xs text-gray-500 mb-3">UBC's Research Project Information Form, filled from this application: the PI details and certificates in Settings, the funding program, and the final budget above. It fills the same boxes as the lab's last CIHR form and never signs anything.</p>
+      <Help>UBC's Research Project Information Form, filled from this application: the PI details and certificates in Settings, the funding program, and the final budget above. It fills the same boxes as the lab's last CIHR form and never signs anything.</Help>
 
       <div className="grid gap-3 md:grid-cols-3 mb-4">
         <label className={lab}>Is the sponsor's own application form attached?
@@ -79,7 +79,7 @@ export default function RpifBuilder({ app, program, calc, data, today, upd, updR
       </div>
 
       <div className={SUB_TITLE}>Trainees and staff counted on the form</div>
-      <p className="text-xs text-gray-500 mb-2">Everyone in the People list above is counted once, in the box for their role. Change the box here, or choose Not counted. To count someone who is not in Lab Members yet, add them above with "Add someone to be hired".</p>
+      <Help>Everyone in the People list above is counted once, in the box for their role. Change the box here, or choose Not counted. To count someone who is not in Lab Members yet, add them above with "Add someone to be hired".</Help>
       {people.length === 0 ? <div className="text-sm text-gray-500 mb-3">No people on this application yet, so the form will say no trainees are involved.</div> : (
         <div className="overflow-x-auto mb-1">
           <table className="w-full">

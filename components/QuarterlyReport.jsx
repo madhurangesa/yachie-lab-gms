@@ -9,7 +9,7 @@
  */
 import { useMemo, useState } from "react";
 import { listQuarters, buildReport, ymLabel, ymShort } from "../lib/report";
-import { dollars, CARD_TITLE } from "./ui";
+import { dollars, CARD_TITLE, Help } from "./ui";
 
 const money = dollars;
 const th = "text-left text-[11px] font-medium text-gray-500 uppercase tracking-wide py-1.5 pr-3 border-b border-gray-300";
@@ -138,9 +138,9 @@ export default function QuarterlyReport({ data, setData, forecastFn, fc0, labNam
           <button onClick={savePdf} className="font-medium rounded-md px-4 py-2 text-sm bg-blue-700 text-white hover:bg-blue-800">Save as PDF</button>
           <span className="text-xs text-gray-500">In the print window, choose "Save as PDF" as the printer. Then attach the file to your email.</span>
         </div>
-        <p className="text-xs text-gray-500 mt-2">
+        <Help>
           The report uses what is in the system right now. For a finished quarter, import the Workday files first so it shows actuals instead of estimates.
-        </p>
+        </Help>
       </div>
 
       <div id="gms-report" className="bg-white border border-gray-200 rounded-lg p-6 max-w-4xl">

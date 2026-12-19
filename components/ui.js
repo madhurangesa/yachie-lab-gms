@@ -1,3 +1,4 @@
+import { useState } from "react";
 /**
  * Lab GMS — shared look for the newer pages
  * components/ui.js
@@ -37,4 +38,25 @@ export function localToday() {
   const d = new Date();
   const m = d.getMonth() + 1, day = d.getDate();
   return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m + "-" + (day < 10 ? "0" : "") + day;
+}
+
+/**
+ * Help that stays out of the way: a small link that opens the explanation only when asked.
+ * Used wherever a card would otherwise carry a paragraph of instructions.
+ */
+export function Help({ children, label }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mb-2">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="text-xs text-blue-700 hover:underline">{open ? "Hide help" : (label || "How this works")}</button>
+      {open && <div className="text-xs text-gray-600 mt-1 max-w-3xl leading-relaxed">{children}</div>}
+    </div>
+  );
+}
+
+/** One way to write a date and time everywhere: Dec 18, 2026, 8:18 PM. */
+export function dateTime(v) {
+  const d = new Date(v);
+  if (isNaN(d)) return "";
+  return d.toLocaleString("en-CA", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
