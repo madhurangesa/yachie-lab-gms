@@ -15,6 +15,8 @@ import { buildBudgetWorkbook } from "../lib/budget-xlsx";
 import { buildJustificationDocx } from "../lib/budget-docx";
 import { certTypeLabel, certState } from "./RpifSettings";
 import RpifBuilder from "./RpifBuilder";
+import Justification from "./Justification";
+import PackageBuilder from "./PackageBuilder";
 import { HIRE_TYPES, typicalMonthly } from "../lib/rpif";
 
 const inp = "border border-gray-300 rounded-md px-2 py-1 text-sm bg-white w-full";
@@ -36,7 +38,7 @@ function AskDelete({ onDelete, what }) {
     </span>
   );
 }
-const STEPS = [["details", "Details"], ["people", "People"], ["costs", "Costs"], ["budget", "Budget and checks"], ["rpif", "RPIF"]];
+const STEPS = [["details", "Details"], ["people", "People"], ["costs", "Costs"], ["budget", "Budget and checks"], ["rpif", "RPIF"], ["package", "Package"]];
 function Sum({ label, value, strong }) {
   return <div className="text-right"><div className="text-xs text-gray-600">{label}</div><div className={"tabular-nums " + (strong ? "text-lg font-semibold text-gray-900" : "text-sm font-medium text-gray-800")}>{value}</div></div>;
 }
@@ -278,6 +280,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
   const [pick, setPick] = useState("");
   const [step, setStep] = useState("details");
   const [openRow, setOpenRow] = useState({});
+  const [pkgFiles, setPkgFiles] = useState({}); // documents added for the package: kept only while this application is open
   const [addFor, setAddFor] = useState(null);   // cost line that is getting a brand new category
   const [newCat, setNewCat] = useState("");
   function confirmNewCat(costId) {
@@ -519,7 +522,6 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
           <div className={CARD_TITLE}>Budget</div>
           <div className="flex gap-2 flex-wrap">
             <button className={btn} onClick={download}>Download budget (Excel)</button>
-            <button className={btn2} onClick={downloadWord}>Download justification (Word)</button>
           </div>
         </div>
         <table className="w-full">
@@ -540,7 +542,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
             <tr><td className={TD + " font-semibold"}>Total request</td>{calc.total.map(function (v, i) { return <td key={i} className={TD_R + " font-semibold"}>{dollars(v)}</td>; })}<td className={TD_R + " font-semibold"}>{dollars(calc.sums.total)}</td>{calc.form.roundTo > 0 && <td className={TD_R + " font-semibold"}>{dollars(calc.form.total)}</td>}</tr>
           </tbody>
         </table>
-        <Help>The Excel file has the same numbers with live formulas, one row per budget line. The Word file is draft justification wording to edit.{calc.form.roundTo > 0 ? " The Sponsor form column is each line as a total for the whole term, rounded to " + dollars(calc.form.roundTo) + "." : ""}</Help>
+        <Help>The Excel file has the same numbers with live formulas, one row per budget line.{calc.form.roundTo > 0 ? " The Sponsor form column is each line as a total for the whole term, rounded to " + dollars(calc.form.roundTo) + "." : ""}</Help>
       </div>}
 
       {step === "budget" && <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-2">
@@ -553,6 +555,8 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
         )}
         {checks.map(function (c, i) { return <Note key={i} level={c.level}>{c.text}</Note>; })}
       </div>}
+
+      {step === "budget" && <Justification app={app} program={program} calc={calc} upd={upd} onWord={downloadWord} />}
 
       {step === "rpif" && <div className="bg-white border border-gray-200 rounded-lg p-4">
         <div className={CARD_TITLE + " mb-1"}>Certificates for this project</div>
@@ -575,6 +579,8 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
       </div>}
 
       {step === "rpif" && <RpifBuilder app={app} program={program} calc={calc} data={data} today={today} upd={upd} updRow={updRow} saveFile={saveFile} fileTitle={fileTitle} />}
+
+      {step === "package" && <PackageBuilder app={app} program={program} calc={calc} data={data} today={today} userName={userName} upd={upd} saveFile={saveFile} fileTitle={fileTitle} files={pkgFiles} setFiles={setPkgFiles} />}
 
       <div className="flex items-center justify-between">
         {stepAt > 0 ? <button className={btn2} onClick={() => setStep(STEPS[stepAt - 1][0])}>← {STEPS[stepAt - 1][1]}</button> : <span />}
