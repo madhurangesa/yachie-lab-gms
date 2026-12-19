@@ -45,9 +45,17 @@ export default async function handler(req, res) {
 
   if (req.method === "POST") {
     try {
-      const { data } = req.body || {};
+      const { data, base, force } = req.body || {};
       if (!data || typeof data !== "object" || !Array.isArray(data.grants)) {
         return res.status(400).json({ error: "Refusing to save: no grant data in the request." });
+      }
+      // Two people editing: a browser that says which saved version it started from is refused if someone has
+      // saved since, unless the person has chosen to keep their own version. Older pages send no "base" and save as before.
+      if (base !== undefined && !force) {
+        const cur = await kvGet(META_KEY);
+        if (cur && cur.savedAt && cur.savedAt !== base) {
+          return res.status(409).json({ error: "Someone saved a newer version.", conflict: true, meta: cur });
+        }
       }
       await kvSet(DATA_KEY, data);
       const meta = {
