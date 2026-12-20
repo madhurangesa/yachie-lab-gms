@@ -60,3 +60,37 @@ export function dateTime(v) {
   if (isNaN(d)) return "";
   return d.toLocaleString("en-CA", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
+
+
+/* ── Order of lists ───────────────────────────────────────────────────────────
+   People are listed the way HR lists them: by last name, then the rest of the name. The name is stored as typed
+   ("Jun Wang"), so the last name is taken to be the last word, together with any particle before it
+   ("de Boer", "van der Berg"). Titles are ignored. Inactive people go to the bottom. */
+const NAME_TITLES = /^(dr|prof|professor|mr|mrs|ms|miss|mx)\.?\s+/i;
+const NAME_PARTICLES = ["de", "del", "della", "der", "den", "di", "da", "dos", "das", "du", "la", "le", "van", "von", "bin", "ibn", "al", "el", "ter", "ten", "st", "st."];
+export function lastNameKey(name) {
+  let n = String(name || "").trim();
+  while (NAME_TITLES.test(n)) n = n.replace(NAME_TITLES, "");
+  const cut = n.indexOf(","); // "Wang, Jun" is already last name first
+  if (cut > 0) return (n.slice(0, cut) + " " + n.slice(cut + 1)).replace(/\s+/g, " ").trim().toLowerCase();
+  const words = n.split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return n.toLowerCase();
+  let i = words.length - 1;
+  while (i > 1 && NAME_PARTICLES.indexOf(words[i - 1].toLowerCase()) >= 0) i--;
+  return (words.slice(i).join(" ") + " " + words.slice(0, i).join(" ")).toLowerCase();
+}
+export function byLastName(a, b) {
+  const ia = a && a.active === false ? 1 : 0, ib = b && b.active === false ? 1 : 0;
+  if (ia !== ib) return ia - ib;
+  return lastNameKey(a && (a.name || a.label)).localeCompare(lastNameKey(b && (b.name || b.label)), "en", { sensitivity: "base" });
+}
+/* Grants: active ones first, the soonest to end at the top (a grant past its end date that is still active comes
+   first of all). Inactive grants go to the bottom, the most recently ended first. No end date sorts last in its group. */
+export function byExpiry(a, b) {
+  const ia = a && a.active ? 0 : 1, ib = b && b.active ? 0 : 1;
+  if (ia !== ib) return ia - ib;
+  const ea = (a && a.endDate) || "", eb = (b && b.endDate) || "";
+  if (!ea || !eb) return ea ? -1 : eb ? 1 : String(a.code || "").localeCompare(String(b.code || ""));
+  if (ea !== eb) return ia === 0 ? (ea < eb ? -1 : 1) : (ea > eb ? -1 : 1);
+  return String(a.code || "").localeCompare(String(b.code || ""));
+}

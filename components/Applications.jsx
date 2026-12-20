@@ -9,7 +9,7 @@
  * A planned application never touches real grant balances.
  */
 import { useMemo, useState } from "react";
-import { dollars, localToday, TH, TH_R, TD, TD_R, CARD_TITLE, SUB_TITLE, Help } from "./ui";
+import { dollars, localToday, TH, TH_R, TD, TD_R, CARD_TITLE, SUB_TITLE, Help, byLastName } from "./ui";
 import { STARTER_PROGRAMS, SPONSOR_TYPES, sponsorLabel, programStale, calcBudget, checkBudget, blankApplication, yearsOf, budgetCats, programLines } from "../lib/budget";
 import { buildBudgetWorkbook } from "../lib/budget-xlsx";
 import { buildJustificationDocx } from "../lib/budget-docx";
@@ -275,7 +275,7 @@ function Editor({ app, data, setData, makeId, userName, today, onBack }) {
   const personLines = calc.lines.person;
   const checks = useMemo(function () { return checkBudget(app, program, calc, data, today); }, [app, program, calc, data, today]);
   const N = calc.years.length;
-  const members = (data.people || []).filter(function (p) { return p && p.active !== false; });
+  const members = (data.people || []).filter(function (p) { return p && p.active !== false; }).sort(byLastName);
   const certs = Array.isArray(data.certificates) ? data.certificates : [];
   const [pick, setPick] = useState("");
   const [step, setStep] = useState("details");
