@@ -20,7 +20,7 @@ import RpbImport from "../components/RpbImport";
 import Applications from "../components/Applications";
 import RpifSettings from "../components/RpifSettings";
 import PaidBetween from "../components/PaidBetween";
-import { Help, dateTime } from "../components/ui";
+import { Help, dateTime, lastNameKey, byLastName, byExpiry } from "../components/ui";
 import {
   AreaChart, Area, LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -482,10 +482,12 @@ function RowMore({ items = [], onDelete, what }) {
 function useSort() {
   const [st, setSt] = useState({ key: null, dir: 1 });
   const toggle = (k) => setSt((p) => p.key === k ? (p.dir === 1 ? { key: k, dir: -1 } : { key: null, dir: 1 }) : { key: k, dir: 1 });
-  const apply = (rows, get) => {
+  // "base" is the order the table opens in. A heading re-sorts; equal values keep the base order.
+  const apply = (rows, get, base) => {
+    const ordered = base ? rows.slice().sort(base) : rows;
     const g = st.key && get[st.key];
-    if (!g) return rows;
-    return rows.slice().sort((a, b) => { const x = g(a), y = g(b); return (x < y ? -1 : x > y ? 1 : 0) * st.dir; });
+    if (!g) return ordered;
+    return ordered.slice().sort((a, b) => { const x = g(a), y = g(b); return (x < y ? -1 : x > y ? 1 : 0) * st.dir; });
   };
   return { st, toggle, apply };
 }
@@ -1382,7 +1384,7 @@ function Dashboard({ data, fc, fcMonths, setFcMonths, goTab }) {
               </tr>
             </thead>
             <tbody>
-              {D.grants.map((g, gi) => {
+              {D.grants.slice().sort(byExpiry).map((g, gi) => {
                 const aIdx = ag.indexOf(g);
                 const bal = aIdx >= 0 && fc.length ? fc[fc.length-1]["b"+aIdx] : null;
                 const mo = moLeft(g.endDate);
@@ -1829,7 +1831,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
             </tr></thead>
             <tbody>
               {gsort.apply(D.grants.filter((g) => { const t = gq.trim().toLowerCase(); return !t || (g.code + " " + (g.funder || "") + " " + (g.type || "") + " " + (g.notes || "")).toLowerCase().includes(t); }),
-                { code: (g) => String(g.code || "").toLowerCase(), end: (g) => g.endDate || "9999", award: (g) => +g.totalAward || 0 }).map((g) => (
+                { code: (g) => String(g.code || "").toLowerCase(), end: (g) => g.endDate || "9999", award: (g) => +g.totalAward || 0 }, byExpiry).map((g) => (
                 <tr key={g.id} className={"border-b border-gray-50 " + (!g.active?"opacity-50":"")}>
                   <td className="py-2 pr-3">
                     <button onClick={() => toggleGrant(g.id)} className={"px-2 py-0.5 rounded text-xs font-medium " + (g.active?"bg-green-100 text-green-800":"bg-gray-100 text-gray-500")}>{g.active?"YES":"NO"}</button>
@@ -2151,7 +2153,7 @@ function People({ data, setData }) {
                 if (!t) return true;
                 const codes = (p.allocations || []).map((a) => { const g = D.grants.find((x) => x.id === a.grantId); return g ? g.code : ""; }).join(" ");
                 return (p.name + " " + p.role + " " + codes + " " + (p.fellowship || "")).toLowerCase().includes(t);
-              }), { name: (p) => String(p.name || "").replace(/^(dr|prof)\.?\s+/i, "").toLowerCase(), base: (p) => +p.baseMonthly || 0 }).map((p) => {
+              }), { name: (p) => lastNameKey(p.name), base: (p) => +p.baseMonthly || 0 }, byLastName).map((p) => {
                 const y = yrs(p.startDate, new Date());
                 const isS = ["PhD Student","MSc Student"].includes(p.role);
                 const yrStr = isS ? "Yr "+(Math.floor(y)+1) : p.role==="Postdoc" ? "PD"+(Math.floor(y)+1) : "—";
@@ -2580,7 +2582,7 @@ function Students({ data }) {
 
       {/* Cards per group */}
       {GROUPS.filter((g) => activeGroups.includes(g.key)).map((g) => {
-        const groupPeople = D.people.filter((p) => p.active !== false && g.roles.includes(p.role) && mqHit(p));
+        const groupPeople = D.people.filter((p) => p.active !== false && g.roles.includes(p.role) && mqHit(p)).sort(byLastName);
         if (groupPeople.length === 0) return null;
         return (
           <div key={g.key}>
