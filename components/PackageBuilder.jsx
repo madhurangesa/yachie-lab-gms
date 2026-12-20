@@ -15,7 +15,7 @@ import { budgetPdf, justificationPdf, buildPackage, canCombine, businessDaysBefo
 
 // kind: "rpif" is made here or replaced by a signed copy; "system" is made here; "upload" is added from the computer.
 export const PACKAGE_PARTS = [
-  { k: "rpif", label: "RPIF", kind: "rpif", note: "Filled from this application. Add the signed copy to use that instead." },
+  { k: "rpif", label: "RPIF", kind: "rpif", note: "Filled from this application and still fillable, so it can be signed inside the package." },
   { k: "applicant", label: "Applicant info", kind: "upload", note: "If the sponsor asks for it." },
   { k: "application", label: "Application or summary pages", kind: "upload", note: "The full application, or a draft and the summary pages." },
   { k: "budget", label: "Budget", kind: "system", note: "The table from the Budget and checks step." },
@@ -75,7 +75,7 @@ export default function PackageBuilder({ app, program, calc, data, today, userNa
       if (mine.length) return { on: true, text: "Using the copy you added" };
       if (off.rpif) return { on: false, text: "Left out" };
       if (rpifBad.length) return { on: false, text: "Cannot be filled yet: " + rpifBad.length + " thing" + (rpifBad.length === 1 ? "" : "s") + " missing, listed in the RPIF step" };
-      return { on: true, text: "Filled from this application, not signed" };
+      return { on: true, text: "Filled from this application, ready to sign" };
     }
     if (off[p.k]) return { on: false, text: "Left out" };
     return { on: true, text: "Made from this application" };
@@ -89,12 +89,12 @@ export default function PackageBuilder({ app, program, calc, data, today, userNa
       const parts = [];
       for (const p of included) {
         const mine = files[p.k] || [];
-        if (mine.length) parts.push({ label: p.label, files: mine });
+        if (mine.length) parts.push({ label: p.label, files: mine, keepForm: p.k === "rpif" });
         else if (p.k === "rpif") {
           const r = await fetch("/rpif-blank.pdf");
           if (!r.ok) throw new Error("The blank RPIF could not be loaded.");
           const filled = await fillRpif(new Uint8Array(await r.arrayBuffer()), plan);
-          parts.push({ label: p.label, files: [{ name: "RPIF.pdf", type: "application/pdf", bytes: filled.bytes }] });
+          parts.push({ label: p.label, files: [{ name: "RPIF.pdf", type: "application/pdf", bytes: filled.bytes }], keepForm: true });
         } else if (p.k === "budget") parts.push({ label: p.label, files: [{ name: "Budget.pdf", type: "application/pdf", bytes: await budgetPdf(app, program, calc, meta) }] });
         else if (p.k === "justification") parts.push({ label: p.label, files: [{ name: "Justification.pdf", type: "application/pdf", bytes: await justificationPdf(buildJustificationBlocks(app, program, calc, meta)) }] });
       }
@@ -115,7 +115,7 @@ export default function PackageBuilder({ app, program, calc, data, today, userNa
         <div className={CARD_TITLE}>Submission package</div>
         <button className={btn} onClick={build} disabled={busy || included.length === 0} style={busy || included.length === 0 ? { opacity: 0.5 } : {}}>{busy ? "Combining..." : "Download package (PDF)"}</button>
       </div>
-      <Help>One PDF with the parts below, in this order. ORS asks for the fully signed RPIF, a copy of the application with all attachments, and the final budget. The RPIF, budget and justification are made from this application. Other documents are added from your computer: they are combined in this browser and are not uploaded or stored, so they need to be added again if you leave this application or refresh the page. Only PDF, PNG and JPEG files can be combined.</Help>
+      <Help>One PDF with the parts below, in this order. ORS asks for the fully signed RPIF, a copy of the application with all attachments, and the final budget. The RPIF, budget and justification are made from this application, and the RPIF stays fillable so it can be signed in the combined file. Other documents are added from your computer: they are combined in this browser and are not uploaded or stored, so they need to be added again if you leave this application or refresh the page. Only PDF, PNG and JPEG files can be combined.</Help>
 
       <div className="text-sm text-gray-800 mb-3" data-ors-deadline>
         {app.deadline
@@ -154,7 +154,7 @@ export default function PackageBuilder({ app, program, calc, data, today, userNa
                     <span>
                       <input ref={function (el) { pickers.current[p.k] = el; }} type="file" aria-label={"Files for " + p.label} accept="application/pdf,.pdf,image/png,image/jpeg" multiple={p.kind === "upload"} className="hidden"
                         onChange={(e) => { const l = e.target.files; addFiles(p.k, l); e.target.value = ""; }} />
-                      <button className={btnS + " mr-2"} onClick={() => pickers.current[p.k] && pickers.current[p.k].click()}>{p.kind === "rpif" ? (mine.length ? "Replace signed RPIF" : "Add signed RPIF") : "Add files"}</button>
+                      <button className={btnS + " mr-2"} onClick={() => pickers.current[p.k] && pickers.current[p.k].click()}>{p.kind === "rpif" ? (mine.length ? "Replace my RPIF" : "Use my own RPIF") : "Add files"}</button>
                     </span>
                   )}
                   <button className={btnS + " mr-1"} aria-label={"Move " + p.label + " up"} disabled={i === 0} style={i === 0 ? { opacity: 0.4 } : {}} onClick={() => move(p.k, -1)}>↑</button>
@@ -171,10 +171,11 @@ export default function PackageBuilder({ app, program, calc, data, today, userNa
       {result && (
         <div role="status" className="mt-3 text-sm text-green-800 bg-green-50 border border-green-200 rounded-md px-3 py-1.5">
           Downloaded. {result.pages} page{result.pages === 1 ? "" : "s"}: {result.parts.map(function (r) { return r.label + " (" + (r.pages === 1 ? "page " + r.from : "pages " + r.from + " to " + (r.from + r.pages - 1)) + ")"; }).join(", ")}.
+          {result.fillable ? " The RPIF can be signed in this file." : ""}
           {result.problems.length > 0 && <div className="text-amber-800 mt-1">{result.problems.join(" ")}</div>}
         </div>
       )}
-      <div className="text-xs text-gray-600 mt-3">In the package, a fillable form such as the RPIF is locked as it reads now, so it shows the same everywhere. To collect signatures in Acrobat, download the RPIF on its own from the RPIF step, then add the signed copy here.</div>
+      <div className="text-xs text-gray-600 mt-3">The RPIF stays fillable in the package, so each person can read the other documents and then sign the RPIF in Acrobat, in the same file. Any other fillable PDF you add is locked as it reads now. To carry on with an RPIF that is already partly signed, use "Use my own RPIF".</div>
     </div>
   );
 }
