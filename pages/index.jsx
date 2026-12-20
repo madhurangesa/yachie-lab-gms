@@ -20,7 +20,7 @@ import RpbImport from "../components/RpbImport";
 import Applications from "../components/Applications";
 import RpifSettings from "../components/RpifSettings";
 import PaidBetween from "../components/PaidBetween";
-import { Help, dateTime, lastNameKey, byLastName, byExpiry } from "../components/ui";
+import { Help, dateTime, lastNameKey, byLastName, byExpiry, localToday } from "../components/ui";
 import {
   AreaChart, Area, LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -1085,6 +1085,22 @@ function monthsFromStart(iso) {
   const a = new Date(FC0 + "T00:00:00Z"), b = new Date(iso + (iso.length === 7 ? "-01" : "") + "T00:00:00Z");
   return (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
 }
+// Each active grant's balance at the end of last month, as the forecast has it: starting balance plus money in,
+// minus salaries, research costs and IDC up to that date. It is the system's figure, not Workday's.
+// Before the forecast's first month has ended, it is the starting balance.
+function balanceNow(data, fc) {
+  const D = safe(data);
+  const ag = D.grants.filter((g) => g && g.active);
+  const idx = monthsFromStart(localToday()) - 1;
+  const out = { idx: idx, label: "Starting balance", note: "The forecast has not finished its first month, so this is the starting balance.", byId: {} };
+  if (idx < 0) { ag.forEach((g) => { out.byId[g.id] = +g.totalAward || 0; }); return out; }
+  const rows = fc && fc.length > idx ? fc : forecast(data, idx + 1);
+  const end = addMo(FC0, idx + 1); end.setUTCDate(0);
+  out.label = "Balance at " + end.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  out.note = "The system's balance at the end of last month (" + end.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) + "): starting balance plus money in, minus salaries, research costs and IDC to that date. It is not Workday's figure.";
+  ag.forEach((g, gi) => { const v = rows[idx] ? rows[idx]["b" + gi] : null; out.byId[g.id] = v == null ? null : v; });
+  return out;
+}
 function monthName(idx) { return addMo(FC0, idx).toLocaleDateString("en-US", { year: "numeric", month: "short", timeZone: "UTC" }); }
 function needsAttention(D, fc) {
   const out = [];
@@ -1191,6 +1207,7 @@ function Dashboard({ data, fc, fcMonths, setFcMonths, goTab }) {
   );
   const tabs = [["portfolio","Portfolio balance"],["pergrant","Per-grant"],["burn","Monthly burn"],["idc","IDC breakdown"],["cashflow","Cash flow"]];
   const attention = needsAttention(D, fc);
+  const bn = balanceNow(data, fc);
   const endLabel = fc.length ? monthName(fc.length - 1) : "";
   // The month we are in, as a position in the forecast. Months before it are the plan for the past, not Workday actuals.
   const nowIdx = monthsFromStart(new Date().toISOString().slice(0, 10));
@@ -1376,7 +1393,7 @@ function Dashboard({ data, fc, fcMonths, setFcMonths, goTab }) {
             <thead>
               <tr className="text-xs text-gray-500 uppercase tracking-wide border-b border-gray-200">
                 <th className="py-2 pr-2 text-left font-medium">Grant</th>
-                <th className="py-2 pr-6 text-right font-medium">Starting balance</th>
+                <th className="py-2 pr-6 text-right font-medium" title={bn.note}>{bn.label}</th>
                 <th className="py-2 pr-2 text-left font-medium">IDC</th>
                 <th className="py-2 pr-6 text-right font-medium">{"Balance at " + fc.length + "mo"}</th>
                 <th className="py-2 pr-2 text-left font-medium">Months left</th>
@@ -1393,7 +1410,7 @@ function Dashboard({ data, fc, fcMonths, setFcMonths, goTab }) {
                 return (
                   <tr key={g.id} className={"border-b border-gray-50 " + (!g.active?"opacity-50":"")}>
                     <td className="py-2 pr-2"><div className="font-medium text-gray-900">{g.code}</div><div className="text-xs text-gray-500">{[g.funder, g.type].filter(Boolean).join(" · ")}</div></td>
-                    <td className="py-2 pr-6 text-right">{f$(g.totalAward)}</td>
+                    <td className={"py-2 pr-6 text-right " + (bn.byId[g.id] != null && bn.byId[g.id] < 0 ? "text-red-600" : "")}>{bn.byId[g.id] == null ? "—" : f$(bn.byId[g.id])}</td>
                     <td className="py-2 pr-2">{g.idcExempt ? "Exempt" : fp(g.idcRate)}</td>
                     <td className={"py-2 pr-6 text-right font-medium " + (bal!==null&&bal<0?"text-red-600":"text-gray-900")}>{bal!==null?f$(bal):"—"}</td>
                     <td className={"py-2 pr-2 " + (g.active&&mo!==null&&mo<=6?"text-red-600 font-medium":"text-gray-700")}>{mo===null ? "—" : mo<=0 ? "ended" : mo}</td>
@@ -1675,6 +1692,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
   const [expandedGrant, setExpandedGrant] = useState(null);
   const [gq, setGq] = useState("");
   const gsort = useSort();
+  const bn = useMemo(() => balanceNow(data, fc || []), [data, fc]);
   const [expandedFYSection, setExpandedFYSection] = useState({});
   const [actualsGrant, setActualsGrant] = useState(null); // {fyKey: "personnel"|"research"|null}
   const BG = { code:"",funder:"",fullName:"",type:"Operating",startDate:"",endDate:"",totalAward:"",idcRate:0.25,idcExempt:false,notes:"" };
@@ -1728,7 +1746,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
           return (
             <div className="mb-4 border border-gray-200 rounded-lg overflow-hidden">
               <div className="bg-gray-100 text-gray-900 px-4 py-2 border-b border-gray-200 flex items-center justify-between">
-                <span className="text-sm font-medium">{g.code}: FY breakdown (April to March)</span>
+                <span className="text-sm font-medium">{g.code}: FY breakdown (April to March) · starting balance {f$(g.totalAward)} at {FC0.slice(0, 7)}</span>
                 <button onClick={() => { setExpandedGrant(null); setExpandedFYSection({}); }} className="text-gray-700 bg-white hover:bg-gray-50 text-xs px-2 py-0.5 border border-gray-300 rounded">Close</button>
               </div>
               {fyRows.length === 0 && <div className="p-4 text-xs text-gray-400">No forecast data available.</div>}
@@ -1824,14 +1842,14 @@ function Grants({ data, setData, fc, onImportRpb }) {
               <PlainTh label="ACTIVE" title="Only active grants are counted in the forecast and the portfolio total." />
               <SortTh label="Grant" k="code" sort={gsort} />
               <SortTh label="Dates" k="end" sort={gsort} title="Sort by end date" />
-              <SortTh label="Starting balance" k="award" sort={gsort} right title={"Sort by the balance at the start of the forecast (" + FC0.slice(0, 7) + ")"} />
+              <SortTh label={bn.label} k="now" sort={gsort} right title={bn.note} />
               <PlainTh label="PLANNED INFLOWS" title="All inflows and installments entered below for this grant, past and future." />
               <PlainTh label="IDC" title="Indirect costs: the rate the institution charges on eligible direct costs. Exempt means none is charged." />
               <th></th>
             </tr></thead>
             <tbody>
               {gsort.apply(D.grants.filter((g) => { const t = gq.trim().toLowerCase(); return !t || (g.code + " " + (g.funder || "") + " " + (g.type || "") + " " + (g.notes || "")).toLowerCase().includes(t); }),
-                { code: (g) => String(g.code || "").toLowerCase(), end: (g) => g.endDate || "9999", award: (g) => +g.totalAward || 0 }, byExpiry).map((g) => (
+                { code: (g) => String(g.code || "").toLowerCase(), end: (g) => g.endDate || "9999", now: (g) => (bn.byId[g.id] == null ? -Infinity : bn.byId[g.id]) }, byExpiry).map((g) => (
                 <tr key={g.id} className={"border-b border-gray-50 " + (!g.active?"opacity-50":"")}>
                   <td className="py-2 pr-3">
                     <button onClick={() => toggleGrant(g.id)} className={"px-2 py-0.5 rounded text-xs font-medium " + (g.active?"bg-green-100 text-green-800":"bg-gray-100 text-gray-500")}>{g.active?"YES":"NO"}</button>
@@ -1842,7 +1860,7 @@ function Grants({ data, setData, fc, onImportRpb }) {
                     {g.notes && <div className="text-xs text-gray-500 max-w-xs truncate">{g.notes}</div>}
                   </td>
                   <td className="py-2 pr-3 text-xs text-gray-500 whitespace-nowrap">{g.startDate&&g.startDate.slice(0,7)} to {g.endDate ? g.endDate.slice(0,7) : "open"}</td>
-                  <td className="py-2 pr-6 font-medium text-right">{f$(g.totalAward)}</td>
+                  <td className={"py-2 pr-6 font-medium text-right " + (bn.byId[g.id] != null && bn.byId[g.id] < 0 ? "text-red-600" : "")} title={bn.byId[g.id] == null ? "Inactive grants are not in the forecast, so there is no balance to show." : "Started at " + f$(g.totalAward) + " in " + FC0.slice(0, 7)}>{bn.byId[g.id] == null ? "—" : f$(bn.byId[g.id])}</td>
                   <td className="py-2 pr-3">
                     {(() => {
                       const total = D.inflows
