@@ -34,7 +34,8 @@ export default function PackageBuilder({ app, program, calc, data, today, userNa
   const pkg = app.pkg || {};
   const order = useMemo(function () {
     const known = PACKAGE_PARTS.map(function (p) { return p.k; });
-    const saved = (Array.isArray(pkg.order) ? pkg.order : []).filter(function (k) { return known.indexOf(k) >= 0; });
+    // The RPIF is always the first document. Everything else follows in the saved order.
+    const saved = ["rpif"].concat((Array.isArray(pkg.order) ? pkg.order : []).filter(function (k) { return known.indexOf(k) >= 0 && k !== "rpif"; }));
     return saved.concat(known.filter(function (k) { return saved.indexOf(k) < 0; })).map(function (k) { return PACKAGE_PARTS.find(function (p) { return p.k === k; }); });
   }, [pkg.order]);
   const off = pkg.off || {};
@@ -50,7 +51,7 @@ export default function PackageBuilder({ app, program, calc, data, today, userNa
   function move(k, by) {
     const ks = order.map(function (p) { return p.k; });
     const i = ks.indexOf(k), j = i + by;
-    if (j < 0 || j >= ks.length) return;
+    if (k === "rpif" || j < 1 || j >= ks.length) return;
     ks.splice(j, 0, ks.splice(i, 1)[0]);
     setPkg({ order: ks }); setResult(null);
   }
@@ -115,7 +116,7 @@ export default function PackageBuilder({ app, program, calc, data, today, userNa
         <div className={CARD_TITLE}>Submission package</div>
         <button className={btn} onClick={build} disabled={busy || included.length === 0} style={busy || included.length === 0 ? { opacity: 0.5 } : {}}>{busy ? "Combining..." : "Download package (PDF)"}</button>
       </div>
-      <Help>One PDF with the parts below, in this order. ORS asks for the fully signed RPIF, a copy of the application with all attachments, and the final budget. The RPIF, budget and justification are made from this application, and the RPIF stays fillable so it can be signed in the combined file. Other documents are added from your computer: they are combined in this browser and are not uploaded or stored, so they need to be added again if you leave this application or refresh the page. Only PDF, PNG and JPEG files can be combined.</Help>
+      <Help>One PDF with the RPIF first and the other parts after it, in the order below. ORS asks for the fully signed RPIF, a copy of the application with all attachments, and the final budget. The RPIF, budget and justification are made from this application, and the RPIF stays fillable so it can be signed in the combined file. Other documents are added from your computer: they are combined in this browser and are not uploaded or stored, so they need to be added again if you leave this application or refresh the page. Only PDF, PNG and JPEG files can be combined.</Help>
 
       <div className="text-sm text-gray-800 mb-3" data-ors-deadline>
         {app.deadline
@@ -157,8 +158,10 @@ export default function PackageBuilder({ app, program, calc, data, today, userNa
                       <button className={btnS + " mr-2"} onClick={() => pickers.current[p.k] && pickers.current[p.k].click()}>{p.kind === "rpif" ? (mine.length ? "Replace my RPIF" : "Use my own RPIF") : "Add files"}</button>
                     </span>
                   )}
-                  <button className={btnS + " mr-1"} aria-label={"Move " + p.label + " up"} disabled={i === 0} style={i === 0 ? { opacity: 0.4 } : {}} onClick={() => move(p.k, -1)}>↑</button>
-                  <button className={btnS} aria-label={"Move " + p.label + " down"} disabled={i === order.length - 1} style={i === order.length - 1 ? { opacity: 0.4 } : {}} onClick={() => move(p.k, 1)}>↓</button>
+                  {p.k === "rpif" ? <span className="inline-block text-xs text-gray-600 w-[74px] text-center">Always first</span> : <span>
+                    <button className={btnS + " mr-1"} aria-label={"Move " + p.label + " up"} disabled={i <= 1} style={i <= 1 ? { opacity: 0.4 } : {}} onClick={() => move(p.k, -1)}>↑</button>
+                    <button className={btnS} aria-label={"Move " + p.label + " down"} disabled={i === order.length - 1} style={i === order.length - 1 ? { opacity: 0.4 } : {}} onClick={() => move(p.k, 1)}>↓</button>
+                  </span>}
                 </td>
               </tr>
             );
